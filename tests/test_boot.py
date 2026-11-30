@@ -15,8 +15,8 @@ async def main():
     other = serve(8853)                                   # "another website"
     # the same app without the frame rule, to prove this test can see a leak when there is one
     bare = os.path.join(tempfile.mkdtemp(), "docs"); shutil.copytree(DOCS, bare)
-    idx = open(os.path.join(bare, "index.html"), encoding="utf-8").read()
-    open(os.path.join(bare, "index.html"), "w", encoding="utf-8").write(idx.replace("""<meta http-equiv="Content-Security-Policy" content="frame-src 'self'">""", ""))
+    idx = open(os.path.join(bare, "book.html"), encoding="utf-8").read()
+    open(os.path.join(bare, "book.html"), "w", encoding="utf-8").write(idx.replace("""<meta http-equiv="Content-Security-Policy" content="frame-src 'self'">""", ""))
     bare_url = serve(8852, bare)
     async with async_playwright() as p:
         br = await launch(p)
@@ -84,7 +84,7 @@ async def main():
 
         # ---------- 4. the offline helper (service worker): the book opens with no internet at all ----------
         off_url = serve(8854)                                          # its own address, so it can be unplugged
-        ctx, pg = await new_device(br, off_url, token=False, viewport={"width": 1200, "height": 800})
+        ctx, pg = await new_device(br, off_url + "book.html", token=False, viewport={"width": 1200, "height": 800})   # the old book's real address
         if await pg.evaluate("'serviceWorker' in navigator"):
             await pg.click("#writer textarea"); await pg.keyboard.type("Written before going offline.", delay=5); await pg.wait_for_timeout(700)
             await pg.evaluate("navigator.serviceWorker.register('sw.js').then(() => navigator.serviceWorker.ready).then(() => true)")
@@ -99,7 +99,7 @@ async def main():
             C.ok("going offline" in await pg.locator("#writer textarea").first.input_value(), "…with your words, and you can keep writing")
             pic = await pg.evaluate("fetch('icon-192.png').then(r => r.ok && r.headers.get('content-type')).catch(e => 'failed: ' + e.message)")
             C.ok(pic and "png" in str(pic), f"…and the files it saved are served from this device ({pic})")
-            await pg.goto(off_url + "?safe=1"); await pg.wait_for_timeout(1000)
+            await pg.goto(off_url + "book.html?safe=1"); await pg.wait_for_timeout(1000)
             C.ok(await pg.evaluate("!!(window.__bolwBoot && window.__bolwBoot.ok && window.__bolwBoot.safe)"), "safe mode opens offline too")
             C.ok(not pg.errs, f"no page errors {pg.errs}")
         else:
