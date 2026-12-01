@@ -88,6 +88,7 @@ async def run(br, url, phone):
     check(tag + ": play seals it again", await val() == b)
     await pg.keyboard.type("got money"); await pg.evaluate("writer.setSelectionRange(writer.value.length - 6, writer.value.length - 6)"); await pg.click("#lineBtn"); await pg.wait_for_timeout(150)
     check(tag + ": a bar line at the cursor", (await val()).endswith("got\n money") and await pg.locator(".bl").count() == 3, (await val())[-14:])
+    check(tag + ": a bar line puts the countdown back to full", await pg.inner_text("#activeT") == "0:03", await pg.inner_text("#activeT"))
     b = await val()
     await pg.click("#barBtn"); await pg.click(".bmOff"); await pg.wait_for_timeout(150)
     await pg.evaluate("writer.focus(); writer.setSelectionRange(0, 0)"); await pg.keyboard.press("Delete")

@@ -843,6 +843,7 @@
     }
     if(marksOf(n.id).includes(p)){ toast('There is already a bar line here'); return; }
     barMarks[n.id]=[...marksOf(n.id),p]; cleanMarks(n.id,writer.value);
+    if(running&&p>rawLock()){ barLocks[n.id]=p; restartClock(); }   // a new bar while playing: what's above the line is sealed and the clock goes back to full
     const c=barCount(); drawLines(); refresh(); storeNow();
     toast(bar.goal>0&&c===bar.goal?'Goal reached: '+c+' bars. Keep going.':'Bar line added · Bars '+c);
   }
