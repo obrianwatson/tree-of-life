@@ -6,12 +6,14 @@ The owner is a writer and songwriter, not a programmer. Reply in plain words: wh
 
 Writing is "to enscribe oneself into life". Keep the spelling "enscribe".
 
-## BOLW: the writing app at the front door (`docs/index.html`)
+## Living Waters: the writing app at the front door (`docs/index.html`)
+
+*He titled it "Living Waters" on 2026-11-30; the project docs also call it BOLW.*
 
 **This is the app the owner writes in now** (his words, 2026-11-30: "I want this project to replace the og"). It is Apple Notes in dark mode with his own additions, and it is where new work happens unless he names another app.
 
 - **Where:** live at `/tree-of-life/` (the Home Screen app opens it). One plain file, `docs/index.html`: no libraries, no build step, its own inline code. It uses `logo.svg`, `manifest.webmanifest`, the icons and the root `sw.js`.
-- **What it is:** three screens (Folders → the notes in a folder → the note), swipe a note for Move and Delete, Recently Deleted, search. His additions: the Active and Wall timers, **Hold**, **Blind**, tabs (shown only when more than one note is open), `[[links]]`, and **Bar Mode** (timed chunks that seal when their time runs out or he taps the lock, until he turns it off). On a phone that doesn't shrink the page for the keyboard, the toolbar moves to the top while he types.
+- **What it is:** three screens (Folders → the notes in a folder → the note), swipe a note for Move and Delete, Recently Deleted, search. His additions: the Active and Wall timers, **Hold**, **Blind**, tabs (shown only when more than one note is open), `[[links]]`, and **Bar Mode** (timed chunks, each a "bar", that seal when their time runs out or he taps the lock, until he turns it off; bars are counted, with a numbered line drawn under each on screen only, an optional bar goal that never stops him, a count for the whole note or this round, and the session's played time; **pause unlocks everything** so he can edit like a regular note, and play seals it again; the bar-line button puts a line at the cursor). Autocorrect and spellcheck are off in the writing area at his word. On a phone that doesn't shrink the page for the keyboard, the toolbar moves to the top while he types.
 - **Its storage** (localStorage, this device only, never synced): `roundLoopNotes_v1` (folders, notes, tabs) and `roundLoopMobile_v1` (settings, timers, Bar Mode). The names are old on purpose. Only add fields; never rename or remove one. It reads and writes nothing of the other apps'.
 - **The same page also runs inside Claude** as the artifacts "BOLW" and "BOLW (Prototype)" (see `claude/bolw.md` in the BOLW project). There the logo is inlined as a data address, pop-ups don't exist (the app has its own sheets), and Export goes through Claude's download ability. `ON_SITE` in the code is true only on this site. Keep the two copies the same apart from the logo, manifest and icon lines in `<head>`.
 - **How he asks for changes:** from Claude Code. Build on a branch, let him try the preview (or the Prototype artifact), and change the front door only on his yes. Build only what he names. He decides in words first for anything new ("discuss it first, sketch it out, then implement").

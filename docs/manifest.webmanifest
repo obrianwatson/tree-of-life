@@ -1,6 +1,6 @@
 {
-  "name": "Book of Living Waters",
-  "short_name": "BOLW",
+  "name": "Living Waters",
+  "short_name": "Living Waters",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

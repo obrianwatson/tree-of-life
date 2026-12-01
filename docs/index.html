@@ -5,9 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#000000">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="BOLW">
+<meta name="apple-mobile-web-app-title" content="Living Waters">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<title>BOLW</title>
+<title>Living Waters</title>
 <link rel="icon" type="image/svg+xml" href="logo.svg">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -115,7 +115,19 @@
   .noticeDetail{font-size:13px;color:var(--muted);margin-top:2px}
   .notice button{color:var(--accent);font-weight:600;font-size:15px;min-height:40px;padding:0 6px}
 
-  .editArea{flex:1;min-height:0;display:flex}
+  .editArea{flex:1;min-height:0;display:flex;position:relative}
+  .barLines{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+  .barLinesIn{position:absolute;left:0;right:0;top:0;will-change:transform}
+  .bl{position:absolute;left:12px;right:6px;height:0;border-top:1px solid color-mix(in srgb,var(--accent) 45%,transparent)}
+  .bl b{position:absolute;right:0;top:-8px;font:600 11px/16px -apple-system,system-ui,sans-serif;color:var(--accent);background:var(--page);padding:0 0 0 6px;font-variant-numeric:tabular-nums}
+  #mirror{position:absolute;left:0;top:0;visibility:hidden;white-space:pre-wrap;overflow-wrap:break-word;word-wrap:break-word;box-sizing:border-box;pointer-events:none}
+  #scr-note.barOn #writer{padding-right:40px}
+  .times .w.goal{color:var(--green)}
+  .acard.bm .seg{display:flex;gap:4px;padding:3px;border-radius:10px;background:var(--bg);margin-bottom:14px}
+  :root:not(.dark) .acard.bm .seg{background:#eeeef3}
+  .acard.bm .seg button{flex:1;min-height:36px;border-radius:8px;color:var(--fg);font-size:14px;font-weight:600;display:block;width:auto}
+  .acard.bm .seg button.on{background:var(--raised);color:var(--accent)}
+  :root:not(.dark) .acard.bm .seg button.on{background:#fff}
   #writer{flex:1;min-width:0;width:100%;height:100%;padding:8px 18px 60px;border:0;border-radius:0;background:var(--page);color:var(--fg);
     font-size:var(--writer-font);line-height:1.45;resize:none;overflow:auto;overflow-wrap:break-word;-webkit-overflow-scrolling:touch;outline:0;caret-color:var(--accent)}
   #writer::placeholder{color:var(--muted);opacity:.8}
@@ -206,7 +218,7 @@
 <div class="app" id="app">
 
   <section class="scr" id="scr-folders" aria-label="Folders">
-    <header class="nav"><img class="logo" alt="BOLW: a baobab tree rooted in living water" src="logo.svg"><button class="ic" id="settingsA" aria-label="Settings"></button></header>
+    <header class="nav"><img class="logo" alt="Living Waters: a baobab tree rooted in living water" src="logo.svg"><button class="ic" id="settingsA" aria-label="Settings"></button></header>
     <div class="scroll">
       <h1 class="big">Folders</h1>
       <label class="search"><span id="srchIcA"></span><span class="srOnly">Search all notes</span><input id="qAll" type="search" placeholder="Search" autocomplete="off" autocapitalize="off"></label>
@@ -238,7 +250,9 @@
     </aside>
     <main class="editArea">
       <label class="srOnly" for="writer">Write your text</label>
-      <textarea id="writer" placeholder="Write from the wish fulfilled…" spellcheck="true" autocapitalize="sentences" autocomplete="off"></textarea>
+      <textarea id="writer" placeholder="Write from the wish fulfilled…" spellcheck="false" autocorrect="off" autocapitalize="sentences" autocomplete="off"></textarea>
+      <div class="barLines" id="barLines" aria-hidden="true" hidden><div class="barLinesIn" id="barLinesIn"></div></div>
+      <div id="mirror" aria-hidden="true"></div>
     </main>
     <div class="barProg" id="barProg" hidden><i id="barFill"></i></div>
     <footer class="tbar">
@@ -247,6 +261,7 @@
         <button class="ic" id="blindBtn" aria-pressed="false" aria-label="Blind mode"></button>
         <button class="ic" id="barBtn" aria-pressed="false" aria-label="Bar Mode"></button>
         <button class="ic" id="lockBtn" aria-label="Lock this chunk now" hidden></button>
+        <button class="ic" id="lineBtn" aria-label="Put a bar line where the cursor is" hidden></button>
       </span>
       <span class="times" aria-live="off">
         <div class="a"><i class="liveDot" id="liveDot"></i><span id="activeT">00:00:00</span></div>
@@ -295,7 +310,7 @@
         ⋯ in a note: copy, export, open another note in a tab.<br>
         Type [[Note title]] to link to another note.<br>
         Bottom of a note: start or pause, Blind, Bar Mode. Drag Hold by its dotted handle.<br>
-        Bar Mode (hourglass at the bottom of a note): write in timed chunks. When a chunk's time runs out, or you tap the lock, it's sealed until you turn Bar Mode off. An empty chunk just starts over.<br>
+        Bar Mode (hourglass at the bottom of a note): write in timed chunks. When a chunk's time runs out, or you tap the lock, it's sealed until you turn Bar Mode off. An empty chunk just starts over. Pause to edit anything freely. The bar-line button puts a numbered line where your cursor is.<br>
         Keyboard: ⌘/Ctrl + L lock the chunk · ⌘/Ctrl + Enter start · ⌘/Ctrl + Shift + P pause · ⌘/Ctrl + B blind.
       </div>
     </div>
@@ -324,13 +339,18 @@
     eye:'<svg viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>',
     eyeOff:'<svg viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/><path d="M4 4l16 16"/></svg>',
     hourglass:'<svg viewBox="0 0 24 24"><path d="M6 3h12M6 21h12M7 3v3a5 5 0 0 0 5 5 5 5 0 0 0 5-5V3M7 21v-3a5 5 0 0 1 5-5 5 5 0 0 1 5 5v3"/></svg>',
+    barline:'<svg viewBox="0 0 24 24"><path d="M3 13h12"/><path d="M19 9v8M15 13h8" stroke-width="1.6"/><path d="M3 7h9M3 18h6" opacity=".5"/></svg>',
     lock:'<svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>',
   };
   const formIds = ['themeMode','timeDisplay','writerFont','activeGoal'];
   const STORAGE_KEY='roundLoopMobile_v1', NOTES_KEY='roundLoopNotes_v1', CUTOFF_MS=1000, TRASH='__trash';
   let running=false, paused=false, blindOn=false, holding=false, holdPos=null;
   let wallAccum=0, runFrom=0, previousTick=0, activeSec=0, lastTypingAt=-Infinity, sessionGoalReached=false;
-  let bar={on:false,secs:20,presets:[10,20,30,60]}, barLocks={}, barRemain=0, barLast=0, shownBar=null;
+  let bar={on:false,secs:20,presets:[10,20,30,60]}, barLocks={}, barRemain=0, barLast=0, shownBar=null, composing=false, lockWaiting=false, barMarks={}, linesRaf=0, linesY=[];
+  if(bar.goal==null) bar.goal=0;
+  if(bar.count!=='round') bar.count='note';
+  if(!(bar.played>=0)) bar.played=0;   // ms the game clock has run this session
+  let barRoundAt={};   // per note: where in the text this round of Bar Mode began (bars after it count for the round)
   let textLen=0, lastValue='', editSaveTimer=null, lastSaveAt=0, storageAvailable=true, downloadsApi=null;
   let lib={folders:[],notes:[],cur:'',tabs:[],pos:{},screen:'folders',view:''}, pendingTab=false, linkTimer=null, legacyText='';
 
@@ -360,6 +380,7 @@
     const mode=$('themeMode').value;
     const dark=mode==='dark'||(mode==='auto'&&document.activeElement===writer);
     document.documentElement.classList.toggle('dark',dark);
+    if(typeof drawLines==='function') drawLines();
     document.documentElement.style.setProperty('--writer-font',Math.max(16,Number($('writerFont').value)||18)+'px');
     $('writerFontLabel').textContent=$('writerFont').value;
     const meta=document.querySelector('meta[name="theme-color"]'); if(meta) meta.content=dark?'#000000':'#ffffff';
@@ -582,7 +603,7 @@
   function refreshLists(){ if(lib.screen==='folders') renderFolders(); else if(lib.screen==='notes') renderNotes(); }
 
   /* ---------- the note screen ---------- */
-  function renderNoteChrome(){ const n=curNote(); $('backLabel').textContent=n&&folderOf(n.folder)?folderOf(n.folder).name:'Notes'; renderTabs(); renderLinks(); refresh(); }
+  function renderNoteChrome(){ const n=curNote(); $('backLabel').textContent=n&&folderOf(n.folder)?folderOf(n.folder).name:'Notes'; renderTabs(); renderLinks(); refresh(); drawLines(); }
   function renderTabs(){
     const bar=$('tabBar'); bar.textContent=''; bar.hidden=lib.tabs.length<2; if(bar.hidden) return;
     for(const id of lib.tabs){
@@ -641,7 +662,7 @@
   let shownRun=null, shownBlind=null;
   function refresh(now=currentTime()){
     if(bar.on) renderBarUI();
-    else { $('wallT').textContent=fmtTime(wallNow(now)); $('activeT').textContent=fmtTime(activeSec); $('wallT').parentElement.firstChild.textContent='Wall '; document.querySelector('.times .a').classList.remove('low'); renderBarUI(); }
+    else { $('wallT').textContent=fmtTime(wallNow(now)); $('activeT').textContent=fmtTime(activeSec); $('wallT').parentElement.firstChild.textContent='Wall '; $('wallT').parentElement.classList.remove('goal'); document.querySelector('.times .a').classList.remove('low'); renderBarUI(); }
     const alive=running&&(holding||now-lastTypingAt<=CUTOFF_MS)&&!document.hidden;
     $('liveDot').classList.toggle('live',alive);
     if(shownRun!==running){ shownRun=running; $('startBtn').innerHTML=running?I.pause:I.play; $('startBtn').setAttribute('aria-label',running?'Pause timer':(paused?'Resume timer':'Start timer')); }
@@ -649,12 +670,14 @@
   }
   function renderBarUI(){
     if(shownBar!==bar.on){ shownBar=bar.on; const b=$('barBtn'); b.innerHTML=I.hourglass; b.classList.toggle('on',bar.on); b.setAttribute('aria-pressed',String(bar.on));
-      b.setAttribute('aria-label',bar.on?'Bar Mode is on':'Bar Mode'); $('blindBtn').hidden=bar.on; $('lockBtn').hidden=!bar.on; $('barProg').hidden=!bar.on; }
+      b.setAttribute('aria-label',bar.on?'Bar Mode is on':'Bar Mode'); $('blindBtn').hidden=bar.on; $('lockBtn').hidden=!bar.on; $('lineBtn').hidden=!bar.on; $('barProg').hidden=!bar.on; }
     if(!bar.on) return;
     const ms=Math.max(0,barRemain), sec=Math.ceil(ms/1000), low=ms<=3000;
-    $('activeT').textContent=Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0');
-    $('wallT').parentElement.firstChild.textContent='Active ';
-    $('wallT').textContent=fmtTime(activeSec);
+    $('activeT').textContent=(running?'':'Paused ')+Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0');
+    const c=barCount(), w=$('wallT').parentElement;
+    w.firstChild.textContent=(bar.goal>0?'Bars '+c+'/'+bar.goal:'Bars '+c)+' · Played ';
+    w.classList.toggle('goal',bar.goal>0&&c>=bar.goal);
+    $('wallT').textContent=fmtTime(bar.played/1000);
     document.querySelector('.times .a').classList.toggle('low',low);
     $('barProg').classList.toggle('low',low);
     $('barFill').style.transform='scaleX('+Math.min(1,ms/(bar.secs*1000)).toFixed(4)+')';
@@ -669,9 +692,11 @@
     else if(!document.hidden&&Number.isFinite(lastTypingAt)) activeDelta=Math.max(0,Math.min(end,lastTypingAt+CUTOFF_MS)-Math.max(start,lastTypingAt))/1000;
     activeSec+=activeDelta; previousTick=end; checkGoals();
   }
-  function beginFreshSession(){ hideNotice(); running=true; paused=false; wallAccum=0; activeSec=0; runFrom=currentTime(); previousTick=runFrom; lastTypingAt=-Infinity; sessionGoalReached=false; refresh(); queueSave(); writer.focus({preventScroll:true}); }
+  function beginFreshSession(quiet){ hideNotice(); running=true; paused=false; wallAccum=0; activeSec=0; runFrom=currentTime(); previousTick=runFrom; lastTypingAt=-Infinity; sessionGoalReached=false; refresh(); queueSave(); if(!quiet) writer.focus({preventScroll:true}); }
   function pauseSession(){ if(!running) return; endHold(); const now=currentTime(); advance(now); wallAccum=wallNow(now); running=false; paused=true; lastTypingAt=-Infinity; refresh(now); storeNow(); }
-  function resumeSession(){ if(running) return; running=true; paused=false; runFrom=currentTime(); previousTick=runFrom; lastTypingAt=-Infinity; refresh(); queueSave(); writer.focus({preventScroll:true}); }
+  function resumeSession(quiet){ if(running) return;
+    if(bar.on&&lib.cur&&barLocks[lib.cur]!=null){ const v=writer.value, L=Math.min(barLocks[lib.cur],v.length); barLocks[lib.cur]=L&&v[L-1]!=='\n'?v.lastIndexOf('\n',L-1)+1:L; barLast=0; }
+    running=true; paused=false; runFrom=currentTime(); previousTick=runFrom; lastTypingAt=-Infinity; refresh(); queueSave(); if(!quiet) writer.focus({preventScroll:true}); }
   function resetSession(){ endHold(); running=false; paused=false; hideNotice(); wallAccum=0; activeSec=0; runFrom=0; previousTick=0; lastTypingAt=-Infinity; sessionGoalReached=false; refresh(); storeNow(); }
 
   /* ---------- blind, hold ---------- */
@@ -713,8 +738,17 @@
 
   /* ---------- Bar Mode: timed chunks that lock ---------- */
   function clampSecs(v){ v=Math.round(Number(v)); return Number.isFinite(v)?Math.min(3600,Math.max(1,v)):20; }
-  function lockLen(){ const n=curNote(); return bar.on&&n?Math.min(barLocks[n.id]||0,writer.value.length):0; }
+  function rawLock(){ const n=curNote(); return bar.on&&n?Math.min(barLocks[n.id]||0,writer.value.length):0; }
+  function lockLen(){ return running?rawLock():0; }   // paused: nothing is locked, edit anything
+  function restoreLocked(){
+    // Put the locked words back, keeping whatever is in the live chunk now.
+    const L=Math.min(barLocks[lib.cur]||0,lastValue.length), locked=lastValue.slice(0,L), v=writer.value;
+    let tail=v; for(let k=Math.min(v.length,L);k>=0;k--){ if(v.slice(0,k)===locked.slice(0,k)){ tail=v.slice(k); break; } }
+    const live=lastValue.slice(L), keep=tail.length>=live.length?tail:live;
+    writer.value=locked+keep; textLen=writer.value.length; lastValue=writer.value; noteEdited(); toEnd(); queueSave();
+  }
   function barGuard(e){
+    if(composing||e.isComposing) return false;
     const L=lockLen(); if(!L) return false;
     const s=writer.selectionStart, end=writer.selectionEnd, t=e.inputType||'';
     const intoLocked=s<L||(s===L&&end===L&&/Backward/.test(t));
@@ -726,6 +760,28 @@
     else toEnd();
     return true;
   }
+  const marksOf=id=>Array.isArray(barMarks[id])?barMarks[id]:[];
+  function shiftFor(oldV,newV){
+    // where the text changed: everything before a stays, everything after the change moves by d, anything inside the change is gone
+    let a=0; const max=Math.min(oldV.length,newV.length); while(a<max&&oldV[a]===newV[a]) a++;
+    let b=0; while(b<max-a&&oldV[oldV.length-1-b]===newV[newV.length-1-b]) b++;
+    const oe=oldV.length-b, d=newV.length-oldV.length, ne=newV.length-b;
+    return {move:m=>m<=a?m:(m>=oe?m+d:null), clamp:m=>m<=a?m:(m>=oe?m+d:ne)};
+  }
+  function followEdit(oldV,newV){
+    const id=lib.cur; if(!id||oldV===newV) return;
+    const sh=shiftFor(oldV,newV);
+    if(barMarks[id]){ barMarks[id]=marksOf(id).map(sh.move).filter(m=>m!=null); cleanMarks(id,newV); }
+    if(barLocks[id]!=null) barLocks[id]=sh.clamp(barLocks[id]);
+    if(barRoundAt[id]!=null) barRoundAt[id]=sh.clamp(barRoundAt[id]);
+  }
+  function cleanMarks(id,text){
+    // keep a note's bar boundaries only where they still sit right after a line break inside the text
+    const ok=[...new Set(marksOf(id))].filter(m=>Number.isInteger(m)&&m>0&&m<=text.length&&text[m-1]==='\n').sort((a,b)=>a-b);
+    if(ok.length) barMarks[id]=ok; else delete barMarks[id];
+  }
+  const roundStartOf=id=>marksOf(id).filter(m=>m<=(barRoundAt[id]||0)).length;
+  const barCount=()=>marksOf(lib.cur).length-(bar.count==='round'?roundStartOf(lib.cur):0);
   function sealExisting(n){
     // Text already in a note when Bar Mode starts (or when the note is opened during it) is locked; the first chunk starts after it.
     if(barLocks[n.id]!=null) return;
@@ -733,30 +789,71 @@
     barLocks[n.id]=writer.value.length;
   }
   function restartClock(){ barRemain=bar.secs*1000; barLast=0; renderBarUI(); }
-  function barEnter(){ if(!bar.on) return; const n=curNote(); if(!n) return; sealExisting(n); restartClock(); if(document.activeElement===writer) toEnd(); queueSave(); }
-  function barActive(){ return bar.on&&lib.screen==='note'&&!!curNote()&&!document.hidden&&$('settingsSheet').hidden&&$('veil').hidden; }
+  function barEnter(){ if(!bar.on) return; const n=curNote(); if(!n) return; cleanMarks(n.id,writer.value); sealExisting(n); if(barRoundAt[n.id]==null) barRoundAt[n.id]=writer.value.length; drawLines(); restartClock(); if(document.activeElement===writer) toEnd(); queueSave(); }
+  function barActive(){ return bar.on&&running&&lib.screen==='note'&&!!curNote()&&!document.hidden&&$('settingsSheet').hidden&&$('veil').hidden; }
   function barTick(now){
     if(!bar.on){ barLast=0; return; }
     if(!barActive()){ barLast=0; return; }
-    if(barLast) barRemain-=now-barLast; barLast=now;
-    if(barRemain<=0) lockChunk(); else renderBarUI();
+    if(barLast){ const dt=Math.max(0,Math.min(1000,now-barLast)); barRemain-=dt; bar.played+=dt; } barLast=now;
+    if(barRemain<=0){ if(composing){ lockWaiting=true; barRemain=0; renderBarUI(); } else lockChunk(); } else renderBarUI();
   }
   function lockChunk(manual){
     const n=curNote(); if(!bar.on||!n) return;
-    const L=lockLen();
+    if(!running){ if(manual) toast('Paused · tap play to keep going'); return; }
+    if(composing){ lockWaiting=true; return; }  // the keyboard is mid-word: lock the moment the word is finished
+    const L=rawLock();
     if(!writer.value.slice(L).trim()){ restartClock(); if(manual) toast('Nothing to lock yet'); return; }  // an empty chunk was never there
     if(!writer.value.endsWith('\n')){ writer.value+='\n'; noteEdited(); }
     textLen=writer.value.length; lastValue=writer.value; barLocks[n.id]=writer.value.length;
+    barMarks[n.id]=[...marksOf(n.id),writer.value.length]; const c=barCount();
+    const hit=bar.goal>0&&c===bar.goal; if(hit) toast('Goal reached: '+c+' bars. Keep going.'); drawLines();
     if(document.activeElement===writer){ toEnd(); writer.scrollTop=writer.scrollHeight; }
-    storeNow(); restartClock(); if(manual) toast('Locked');
+    storeNow(); restartClock(); if(manual&&!hit) toast('Bar '+c+' locked');
   }
-  function startBar(secs){
-    bar.secs=clampSecs(secs); const was=bar.on; bar.on=true;
-    if(!was){ barLocks={}; applyBlind(); if(!running) paused?resumeSession():beginFreshSession(); }
+  function drawLines(){ if(!linesRaf) linesRaf=requestAnimationFrame(()=>{ linesRaf=0; buildLines(); }); }
+  function buildLines(){
+    const box=$('barLines'), inn=$('barLinesIn'), mir=$('mirror');
+    const show=bar.on&&lib.screen==='note'&&!!curNote()&&marksOf(lib.cur).length>0;
+    box.hidden=!show; $('scr-note').classList.toggle('barOn',bar.on);
+    if(!show){ inn.textContent=''; return; }
+    const cs=getComputedStyle(writer);
+    for(const k of ['fontFamily','fontSize','fontWeight','lineHeight','letterSpacing','paddingTop','paddingRight','paddingBottom','paddingLeft','tabSize']) mir.style[k]=cs[k];
+    mir.style.width=writer.clientWidth+'px';
+    const text=writer.value, marks=marksOf(lib.cur).filter(m=>m<=text.length);
+    mir.textContent=''; let at=0; const spots=[];
+    for(const m of marks){ mir.append(document.createTextNode(text.slice(at,m))); const sp=document.createElement('span'); mir.append(sp); spots.push(sp); at=m; }
+    mir.append(document.createTextNode(text.slice(at)+'\u200b'));
+    const lh=parseFloat(cs.lineHeight)||parseFloat(cs.fontSize)*1.45;
+    linesY=spots.map(sp=>sp.offsetTop-Math.max(1,lh*.12));
+    inn.textContent='';
+    const first=bar.count==='round'?roundStartOf(lib.cur):0;
+    linesY.forEach((y,i)=>{ const d=el('div','bl'); d.style.top=Math.round(y)+'px'; if(i>=first) d.append(el('b','',String(i-first+1))); else d.style.opacity='.45'; inn.append(d); });
+    mir.textContent='';
+    syncLines();
+  }
+  function syncLines(){ $('barLinesIn').style.transform='translateY('+(-writer.scrollTop)+'px)'; }
+  function insertBarLine(){
+    const n=curNote(); if(!bar.on||!n) return;
+    const v=writer.value; let p=writer.selectionEnd;
+    if(running&&p<rawLock()) p=v.length;                       // inside a locked bar: pause first to place a line up there
+    if(!v.slice(0,p).trim()){ toast('Write something above the cursor first'); return; }
+    if(v[p-1]!=='\n'){                                        // mid-line: break the line at the cursor
+      writer.setRangeText('\n',p,p,'end'); followEdit(v,writer.value); p+=1;
+      textLen=writer.value.length; lastValue=writer.value; noteEdited();
+    }
+    if(marksOf(n.id).includes(p)){ toast('There is already a bar line here'); return; }
+    barMarks[n.id]=[...marksOf(n.id),p]; cleanMarks(n.id,writer.value);
+    const c=barCount(); drawLines(); refresh(); storeNow();
+    toast(bar.goal>0&&c===bar.goal?'Goal reached: '+c+' bars. Keep going.':'Bar line added · Bars '+c);
+  }
+  function startBar(secs,goal){
+    bar.secs=clampSecs(secs); bar.goal=Math.max(0,Math.min(9999,Math.round(Number(goal)||0))); const was=bar.on; bar.on=true;
+    if(!was){ barLocks={}; barRoundAt={}; bar.played=0; applyBlind(); if(!running) paused?resumeSession():beginFreshSession(); }
     shownBar=null; barEnter(); refresh(); storeNow();
-    toast(was?'Chunks are now '+bar.secs+'s':'Bar Mode: '+bar.secs+'s chunks');
+    toast((was?'Chunks are now '+bar.secs+'s':'Bar Mode: '+bar.secs+'s chunks')+(bar.goal?' · goal '+bar.goal+' bars':''));
   }
-  function stopBar(){ bar.on=false; barLocks={}; barRemain=0; shownBar=null; applyBlind(); refresh(); storeNow(); toast('Bar Mode off · everything unlocked'); }
+  function stopBar(){ const c=barCount(), played=fmtTime(bar.played/1000); bar.on=false; barLocks={}; barRoundAt={}; barRemain=0; shownBar=null; applyBlind(); drawLines(); refresh(); storeNow(); toast('Bar Mode off · everything unlocked');
+    showNotice('This session: '+played+' played','Bars: '+c+'. Write it down before you start the next one.','OK',hideNotice); }
   function barPanel(){
     const v=$('veil'); v.textContent=''; v.className='veil top'; $('toast').hidden=true;
     const wrap=el('div','asheet'), card=el('form','acard bm');
@@ -779,8 +876,13 @@
     edit.addEventListener('click',()=>{ editing=!editing; edit.textContent=editing?'Done Editing':'Edit Presets'; drawChips(); });
     links.append(save,edit);
     const go=el('button','bmGo',bar.on?'Use This Time':'Start'); go.type='submit';
-    card.addEventListener('submit',e=>{ e.preventDefault(); closeVeil(); startBar(inp.value); writer.focus({preventScroll:true}); toEnd(); });
-    card.append(row,chips,links,go);
+    const grow=el('div','bmRow'), ginp=el('input'); ginp.type='number'; ginp.inputMode='numeric'; ginp.min='0'; ginp.max='9999'; ginp.placeholder='none'; ginp.value=bar.goal?String(bar.goal):''; ginp.setAttribute('aria-label','Bar goal for this note');
+    grow.append(ginp, el('span','','bar goal (optional)'));
+    const seg=el('div','seg'); let pick=bar.count;
+    const segBtn=(v,label)=>{ const b=el('button',v===pick?'on':'',label); b.type='button'; b.addEventListener('click',()=>{ pick=v; for(const x of seg.children) x.classList.toggle('on',x===b); }); return b; };
+    seg.append(segBtn('note','Count: Whole Note'),segBtn('round','Count: This Round'));
+    card.addEventListener('submit',e=>{ e.preventDefault(); closeVeil(); bar.count=pick; startBar(inp.value,ginp.value); writer.focus({preventScroll:true}); toEnd(); });
+    card.append(row,chips,links,grow,seg,go);
     if(bar.on){ const off=el('button','bmOff','Turn Off Bar Mode'); off.type='button'; off.addEventListener('click',()=>{ closeVeil(); stopBar(); }); card.append(off); }
     drawChips();
     const cc=el('div','acard acancel'), cb=el('button','','Cancel'); cb.type='button'; cb.addEventListener('click',closeVeil); cc.append(cb);
@@ -790,7 +892,7 @@
   /* ---------- saving ---------- */
   function collect(){
     const settings={}; formIds.forEach(id=>settings[id]=$(id).value);
-    return {version:1,text:writer.value,settings,blindOn,paused:paused||running,wall:wallNow(),active:activeSec,sessionGoalReached,holdPos,bar,barLocks,savedAt:currentTime()};
+    return {version:1,text:writer.value,settings,blindOn,paused:paused||running,wall:wallNow(),active:activeSec,sessionGoalReached,holdPos,bar,barLocks,barMarks,barRoundAt,savedAt:currentTime()};
   }
   function storeNow(){
     if(editSaveTimer){ clearTimeout(editSaveTimer); editSaveTimer=null; }
@@ -809,6 +911,11 @@
       blindOn=Boolean(saved.blindOn);
       if(saved.bar&&typeof saved.bar==='object'){ bar.on=Boolean(saved.bar.on); bar.secs=clampSecs(saved.bar.secs);
         if(Array.isArray(saved.bar.presets)) bar.presets=[...new Set(saved.bar.presets.map(clampSecs))].sort((a,b)=>a-b); }
+      if(saved.bar&&Number(saved.bar.goal)>0) bar.goal=Math.round(Number(saved.bar.goal));
+      if(saved.bar&&saved.bar.count==='round') bar.count='round';
+      if(saved.bar&&Number(saved.bar.played)>0) bar.played=Number(saved.bar.played);
+      if(saved.barRoundAt&&typeof saved.barRoundAt==='object') for(const k in saved.barRoundAt){ const v=Number(saved.barRoundAt[k]); if(Number.isInteger(v)&&v>=0) barRoundAt[k]=v; }
+      if(saved.barMarks&&typeof saved.barMarks==='object') for(const k in saved.barMarks){ if(Array.isArray(saved.barMarks[k])) barMarks[k]=saved.barMarks[k].map(Number).filter(Number.isInteger); }
       if(saved.barLocks&&typeof saved.barLocks==='object') for(const k in saved.barLocks){ const v=Number(saved.barLocks[k]); if(v>0) barLocks[k]=Math.floor(v); }
       if(saved.holdPos&&Number.isFinite(saved.holdPos.x)&&Number.isFinite(saved.holdPos.y)) holdPos={x:saved.holdPos.x,y:saved.holdPos.y};
       paused=Boolean(saved.paused); wallAccum=nonnegative(Number(saved.wall)); activeSec=nonnegative(Number(saved.active)); sessionGoalReached=Boolean(saved.sessionGoalReached);
@@ -819,9 +926,9 @@
   const ON_SITE=/\/tree-of-life\//.test(location.pathname)||/^(localhost|127\.0\.0\.1)$/.test(location.hostname);  // published on the project's own site, not inside Claude
   async function exportText(){
     if(!downloadsApi&&ON_SITE){ const url=URL.createObjectURL(new Blob([writer.value],{type:'text/plain;charset=utf-8'})), a=document.createElement('a');
-      a.href=url; a.download='BOLW-'+new Date().toISOString().slice(0,10)+'.txt'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(url),10000); return; }
+      a.href=url; a.download='Living-Waters-'+new Date().toISOString().slice(0,10)+'.txt'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(url),10000); return; }
     if(!downloadsApi) return;
-    try{ await downloadsApi.save({filename:'BOLW-'+new Date().toISOString().slice(0,10)+'.txt',data:writer.value}); }catch(e){ toast('Not saved'); }
+    try{ await downloadsApi.save({filename:'Living-Waters-'+new Date().toISOString().slice(0,10)+'.txt',data:writer.value}); }catch(e){ toast('Not saved'); }
   }
   async function copyText(){
     try{
@@ -842,6 +949,7 @@
       const vv=window.visualViewport, h=vv?vv.height:window.innerHeight; setKb(tallest-h<80); },450);
   }
   function viewport(){
+    drawLines();
     { const vv0=window.visualViewport, h0=vv0?vv0.height:window.innerHeight; if(document.activeElement!==writer) tallest=Math.max(tallest,h0); else if(tallest-h0>=80) setKb(false); }
     const vv=window.visualViewport;
     document.documentElement.style.setProperty('--app-height',Math.round(vv?vv.height:window.innerHeight)+'px');
@@ -850,9 +958,10 @@
   }
   function onTextInput(e){
     const L=lockLen();
-    if(L&&(lastValue.length<L||writer.value.slice(0,L)!==lastValue.slice(0,L))){ writer.value=lastValue; toEnd(); return; }  // locked chunks can't change
+    if(L&&(lastValue.length<L||writer.value.slice(0,L)!==lastValue.slice(0,L))){ if(!composing) restoreLocked(); return; }  // locked chunks can't change (mid-word, wait for the word to finish)
     const type=e.inputType||'', data=typeof e.data==='string'?e.data:'', oldLen=textLen;
-    textLen=writer.value.length; lastValue=writer.value; noteEdited();
+    followEdit(lastValue,writer.value);
+    textLen=writer.value.length; lastValue=writer.value; noteEdited(); if(bar.on) drawLines();
     if(running){
       const now=currentTime(); advance(now);
       const inserted=/^(insertText|insertCompositionText|insertFromComposition|insertReplacementText)$/.test(type);
@@ -871,18 +980,24 @@
   }
   function init(){
     restore(); loadNotes();
-    $('lockBtn').innerHTML=I.lock;
+    $('lockBtn').innerHTML=I.lock; $('lineBtn').innerHTML=I.barline;
     for(const [id,ic] of [['settingsA','gear'],['newFolderBtn','folderPlus'],['composeA','compose'],['composeB','compose'],['composeC','compose'],['folderMenu','more'],['noteMenu','more'],['chevA','chev'],['chevB','chev'],['srchIcA','search'],['srchIcB','search']]) $(id).innerHTML=I[ic];
     applyBlind();
     applyAppearance(); viewport(); show(lib.screen); if(lib.screen==='note') requestAnimationFrame(restorePos);
     if(bar.on){ barEnter(); }
-    setInterval(()=>{ barTick(currentTime()); if(running){ advance(); refresh(); if(currentTime()-lastSaveAt>5000) storeNow(); } },130);
+    setInterval(()=>{ try{ barTick(currentTime()); if(running){ advance(); refresh(); if(currentTime()-lastSaveAt>5000) storeNow(); } }catch(err){ try{ storeNow(); }catch(_){} } },130);
     writer.addEventListener('input',onTextInput);
     writer.addEventListener('beforeinput',onBeforeInput);
+    writer.addEventListener('scroll',syncLines,{passive:true});
+    writer.addEventListener('compositionstart',()=>{ composing=true; });
+    writer.addEventListener('compositionend',()=>{ composing=false;
+      setTimeout(()=>{ const L=lockLen(); if(L&&(lastValue.length<L||writer.value.slice(0,L)!==lastValue.slice(0,L))) restoreLocked(); else { textLen=writer.value.length; lastValue=writer.value; }
+        if(lockWaiting){ lockWaiting=false; lockChunk(); } },0); });
+    writer.addEventListener('blur',()=>{ if(composing){ composing=false; if(lockWaiting){ lockWaiting=false; lockChunk(); } } });
     writer.addEventListener('cut',e=>{ if(lockLen()&&writer.selectionStart<lockLen()) e.preventDefault(); });
     writer.addEventListener('drop',e=>{ if(lockLen()) e.preventDefault(); });
     document.addEventListener('selectionchange',()=>{
-      if(document.activeElement!==writer) return;
+      if(document.activeElement!==writer||composing) return;
       const L=lockLen(); if(L&&writer.selectionStart===writer.selectionEnd&&writer.selectionStart<L) toEnd(); // a tap in locked text sends the cursor to the live chunk; selecting to copy still works
     });
     writer.addEventListener('focus',()=>{ $('doneBtn').hidden=false; applyAppearance(); kbCheck(); });
@@ -900,12 +1015,13 @@
     for(const id of ['composeA','composeB','composeC']) $(id).addEventListener('click',compose);
     $('qAll').addEventListener('input',renderFolders);
     $('qFolder').addEventListener('input',renderNotes);
-    for(const id of ['startBtn','blindBtn','lockBtn']) $(id).addEventListener('pointerdown',e=>e.preventDefault());
+    for(const id of ['startBtn','blindBtn','lockBtn','lineBtn']) $(id).addEventListener('pointerdown',e=>e.preventDefault());
+    $('lineBtn').addEventListener('click',insertBarLine);
     $('barBtn').addEventListener('pointerdown',e=>e.preventDefault()); // the toolbar moves when the keyboard closes; don't let that happen mid-tap
     $('barBtn').addEventListener('click',()=>{ writer.blur(); barPanel(); });
     $('lockBtn').addEventListener('click',()=>lockChunk(true));
     $('lockBtn').addEventListener('touchend',e=>{ e.preventDefault(); lockChunk(true); },{passive:false}); // fire on the touch itself; some phone views drop the click
-    $('startBtn').addEventListener('click',()=>running?pauseSession():paused?resumeSession():beginFreshSession());
+    $('startBtn').addEventListener('click',()=>{ toast(running?'Paused':'Timer running'); running?pauseSession():paused?resumeSession(true):beginFreshSession(true); }); // never opens or closes the keyboard
     $('blindBtn').addEventListener('click',toggleBlind);
     wireHold();
     $('resetBtn').addEventListener('click',()=>sheet('Reset the wall and active timers? Your writing stays.',[{label:'Reset Timers',danger:true,fn:()=>{ resetSession(); toast('Timers reset'); }}]));

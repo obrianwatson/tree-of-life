@@ -14,6 +14,8 @@ On the iPhone (Home Screen app) and the laptop:
 - [ ] Settings → Earlier books → The old book → the old book opens with all its pages. The same for BOLW Core and BOLW Essentials.
 - [ ] In a note, tap the hourglass, pick a time, Start → write; the chunk seals when time runs out or when you tap the lock; turning Bar Mode off unlocks everything.
 - [ ] While typing on the iPhone, the toolbar and your current line stay above the keyboard.
+- [ ] In Bar Mode: each locked bar gets a numbered line and the toolbar shows "Bars N · Played …". Pause → edit any bar, the lines stay with their bars → play → sealed again.
+- [ ] Add to Home Screen → the icon is the baobab and the name is "Living Waters".
 
 ## BOLW Core (`/tree-of-life/core/`): try it with the guided tests
 
