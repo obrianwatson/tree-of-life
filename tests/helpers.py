@@ -30,6 +30,14 @@ class _Quiet(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *a):
         pass
 
+    def translate_path(self, path):
+        # The old book now lives at book.html (the site's front door, index.html, is the new BOLW: tests/test_notes.py).
+        # These tests are the old book's, so here the bare address "/" opens it, exactly as it used to.
+        bare = path.split("?", 1)[0].split("#", 1)[0]
+        if bare == "/" and os.path.exists(os.path.join(self.directory, "book.html")):
+            path = "/book.html" + path[len(bare):]
+        return super().translate_path(path)
+
 
 SERVERS = {}
 

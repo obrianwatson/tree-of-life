@@ -5,6 +5,18 @@
 
 ---
 
+## BOLW takes the front door (2026-11-30)
+
+On the iPhone (Home Screen app) and the laptop:
+- [ ] Open https://obrianwatson.github.io/tree-of-life/ → the new BOLW opens (black, yellow, the baobab at the top of Folders).
+- [ ] Make a note, close the app, reopen → the note is there, on the screen you left.
+- [ ] Turn off the internet and open it again → it still opens, with your notes.
+- [ ] Settings → Earlier books → The old book → the old book opens with all its pages. The same for BOLW Core and BOLW Essentials.
+- [ ] In a note, tap the hourglass, pick a time, Start → write; the chunk seals when time runs out or when you tap the lock; turning Bar Mode off unlocks everything.
+- [ ] While typing on the iPhone, the toolbar and your current line stay above the keyboard.
+- [ ] In Bar Mode: each locked bar gets a numbered line and the toolbar shows "Bars N · Played …". Pause → edit any bar, the lines stay with their bars → play → sealed again.
+- [ ] Add to Home Screen → the icon is the baobab and the name is "Living Waters".
+
 ## BOLW Core (`/tree-of-life/core/`): try it with the guided tests
 
 Each stage has a short guided test: the real app on its own sample book (never your real book, never synced). Each check has **Show me** (a finger does it slowly, then everything is put back), then you try it and tap **Works** or **Something's off**.
