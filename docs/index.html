@@ -311,6 +311,7 @@
         Type [[Note title]] to link to another note.<br>
         Bottom of a note: start or pause, Blind, Bar Mode. Drag Hold by its dotted handle.<br>
         Bar Mode (hourglass at the bottom of a note): write in timed chunks. When a chunk's time runs out, or you tap the lock, it's sealed until you turn Bar Mode off. An empty chunk just starts over. Pause to edit anything freely. The bar-line button puts a numbered line where your cursor is.<br>
+        Add a bar line: type ;; (two semicolons) or press ⌘/Ctrl + Shift + Enter.<br>
         Keyboard: ⌘/Ctrl + L lock the chunk · ⌘/Ctrl + Enter start · ⌘/Ctrl + Shift + P pause · ⌘/Ctrl + B blind.
       </div>
     </div>
@@ -970,12 +971,15 @@
       checkGoals();
     }
     refresh(); queueSave();
+    if(bar.on&&!composing&&data.endsWith(';')){ const c=writer.selectionEnd, v=writer.value;
+      if(writer.selectionStart===c&&c>=2&&v.slice(c-2,c)===';;'){ writer.setRangeText('',c-2,c,'end'); followEdit(v,writer.value); textLen=writer.value.length; lastValue=writer.value; noteEdited(); insertBarLine(); } }
   }
   function hotkeys(e){
     if(!(e.metaKey||e.ctrlKey)||lib.screen!=='note'||!$('settingsSheet').hidden) return;
     const key=String(e.key).toLowerCase();
     if(key==='b'){ e.preventDefault(); toggleBlind(); }
     else if(key==='l'&&bar.on){ e.preventDefault(); lockChunk(true); }
+    else if(key==='enter'&&e.shiftKey&&bar.on){ e.preventDefault(); insertBarLine(); }
     else if(key==='enter'){ e.preventDefault(); if(!running) paused?resumeSession():beginFreshSession(); }
     else if(key==='p'&&e.shiftKey){ e.preventDefault(); if(running) pauseSession(); else if(paused) resumeSession(); }
   }
