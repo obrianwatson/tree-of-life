@@ -351,7 +351,7 @@
   if(bar.goal==null) bar.goal=0;
   if(bar.count!=='round') bar.count='note';
   if(!(bar.played>=0)) bar.played=0;   // ms the game clock has run this session
-  let barRoundAt={};   // per note: where in the text this round of Bar Mode began (bars after it count for the round)
+  let barRoundAt={};   // per note: where the count was last reset to 0 (bars after it count). Kept when Bar Mode stops and starts again.
   let textLen=0, lastValue='', editSaveTimer=null, lastSaveAt=0, storageAvailable=true, downloadsApi=null;
   let lib={folders:[],notes:[],cur:'',tabs:[],pos:{},screen:'folders',view:''}, pendingTab=false, linkTimer=null, legacyText='';
 
@@ -850,11 +850,11 @@
   }
   function startBar(secs,goal){
     bar.secs=clampSecs(secs); bar.goal=Math.max(0,Math.min(9999,Math.round(Number(goal)||0))); const was=bar.on; bar.on=true;
-    if(!was){ barLocks={}; barRoundAt={}; bar.played=0; applyBlind(); if(!running) paused?resumeSession():beginFreshSession(); }
+    if(!was){ barLocks={}; bar.played=0; applyBlind(); if(!running) paused?resumeSession():beginFreshSession(); }
     shownBar=null; barEnter(); refresh(); storeNow();
     toast((was?'Chunks are now '+bar.secs+'s':'Bar Mode: '+bar.secs+'s chunks')+(bar.goal?' · goal '+bar.goal+' bars':''));
   }
-  function stopBar(){ const c=barCount(), played=fmtTime(bar.played/1000); bar.on=false; barLocks={}; barRoundAt={}; barRemain=0; shownBar=null; applyBlind(); drawLines(); refresh(); storeNow(); toast('Bar Mode off · everything unlocked');
+  function stopBar(){ const c=barCount(), played=fmtTime(bar.played/1000); bar.on=false; barLocks={}; barRemain=0; shownBar=null; applyBlind(); drawLines(); refresh(); storeNow(); toast('Bar Mode off · everything unlocked');
     showNotice('This session: '+played+' played','Bars: '+c+'. Write it down before you start the next one.','OK',hideNotice); }
   function barPanel(){
     const v=$('veil'); v.textContent=''; v.className='veil top'; $('toast').hidden=true;
@@ -882,9 +882,12 @@
     grow.append(ginp, el('span','','bar goal (optional)'));
     const seg=el('div','seg'); let pick=bar.count;
     const segBtn=(v,label)=>{ const b=el('button',v===pick?'on':'',label); b.type='button'; b.addEventListener('click',()=>{ pick=v; for(const x of seg.children) x.classList.toggle('on',x===b); }); return b; };
-    seg.append(segBtn('note','Count: Whole Note'),segBtn('round','Count: This Round'));
+    seg.append(segBtn('note','Count: Whole Note'),segBtn('round','Count: Since Reset'));
+    const rl=el('div','bmLinks'), rz=el('button','','Reset Count to 0'); rz.type='button'; rl.append(rz);
+    rz.addEventListener('click',()=>{ if(!lib.cur) return; barRoundAt[lib.cur]=writer.value.length; pick='round'; bar.count='round';
+      for(const x of seg.children) x.classList.toggle('on',x===seg.children[1]); refresh(); drawLines(); storeNow(); toast('Count reset to 0'); });
     card.addEventListener('submit',e=>{ e.preventDefault(); closeVeil(); bar.count=pick; startBar(inp.value,ginp.value); writer.focus({preventScroll:true}); toEnd(); });
-    card.append(row,chips,links,grow,seg,go);
+    card.append(row,chips,links,grow,seg,rl,go);
     if(bar.on){ const off=el('button','bmOff','Turn Off Bar Mode'); off.type='button'; off.addEventListener('click',()=>{ closeVeil(); stopBar(); }); card.append(off); }
     drawChips();
     const cc=el('div','acard acancel'), cb=el('button','','Cancel'); cb.type='button'; cb.addEventListener('click',closeVeil); cc.append(cb);

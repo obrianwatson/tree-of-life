@@ -94,6 +94,12 @@ async def run(br, url, phone):
     await pg.keyboard.type("again"); await pg.keyboard.press("Control+Shift+Enter"); await pg.wait_for_timeout(150)
     check(tag + ": Ctrl+Shift+Enter adds a bar line", (await val()).endswith("again\n") and await pg.locator(".bl").count() == n0 + 2)
     b = await val()
+    await pg.click("#barBtn"); await pg.click('.seg button:has-text("Since Reset")'); await pg.click(".bmGo"); await pg.wait_for_timeout(150)
+    c1 = (await pg.inner_text(".times .w")).split(" · ")[0]
+    await pg.click("#barBtn"); await pg.click(".bmOff"); await pg.click("#barBtn"); await pg.click(".bmGo"); await pg.wait_for_timeout(150)
+    check(tag + ": turning Bar Mode off and on keeps the bar count", (await pg.inner_text(".times .w")).split(" · ")[0] == c1, c1)
+    await pg.click("#barBtn"); await pg.click("text=Reset Count to 0"); await pg.click(".bmGo"); await pg.wait_for_timeout(150)
+    check(tag + ": Reset Count to 0", (await pg.inner_text(".times .w")).startswith("Bars 0"))
     await pg.click("#barBtn"); await pg.click(".bmOff"); await pg.wait_for_timeout(150)
     await pg.evaluate("writer.focus(); writer.setSelectionRange(0, 0)"); await pg.keyboard.press("Delete")
     check(tag + ": turning Bar Mode off unlocks everything", await val() == b[1:], (await val())[:10])
