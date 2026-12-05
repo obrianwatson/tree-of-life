@@ -104,6 +104,23 @@ async def run(br, url, phone):
     await pg.evaluate("writer.focus(); writer.setSelectionRange(0, 0)"); await pg.keyboard.press("Delete")
     check(tag + ": turning Bar Mode off unlocks everything", await val() == b[1:], (await val())[:10])
 
+    # two pages per note: Lyrics and Thinking
+    lyr = await val()
+    await pg.click("#pgThink"); await pg.wait_for_timeout(100)
+    check(tag + ": the Thinking page starts empty, the keyboard stays", await val() == "" and await pg.evaluate("document.activeElement.id") == "writer")
+    await pg.keyboard.type("what if the hook is slower"); await pg.wait_for_timeout(100)
+    await pg.click("#pgMain"); await pg.wait_for_timeout(100)
+    check(tag + ": Lyrics is as it was", await val() == lyr)
+    await pg.keyboard.press("Control+j"); await pg.wait_for_timeout(100)
+    check(tag + ": Ctrl+J flips to Thinking", await val() == "what if the hook is slower" and await pg.evaluate("document.getElementById('scr-note').classList.contains('thinking')"))
+    await pg.click("#barBtn"); await pg.click(".bmGo"); await pg.wait_for_timeout(150)
+    await pg.keyboard.press("Control+End"); await pg.keyboard.type(" ok;;"); await pg.wait_for_timeout(150)
+    check(tag + ": on Thinking, ;; stays as text and nothing seals", (await val()).endswith("ok;;") and await pg.locator(".bl").count() == 0)
+    await pg.click("#barBtn"); await pg.click(".bmOff"); await pg.wait_for_timeout(150)
+    saved = await pg.evaluate("JSON.parse(localStorage.getItem('roundLoopNotes_v1')).notes.find(n=>n.think)")
+    check(tag + ": both pages are saved in the one note", saved and saved["think"].startswith("what if") and saved["text"] == lyr)
+    await pg.click("#pgMain"); await pg.wait_for_timeout(100)
+
     # the earlier books are one tap away, and the old book still starts at its own address
     await pg.click("#noteMenu"); await pg.click('.acard button:has-text("Settings")'); await pg.wait_for_timeout(150)
     check(tag + ": Settings lists the earlier books", await pg.is_visible('#earlier a[href="book.html"]') and await pg.is_visible('#earlier a[href="core/"]') and await pg.is_visible('#earlier a[href="bolw/"]'))
