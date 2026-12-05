@@ -209,6 +209,13 @@
   #scr-note.kb .nav{order:-5}
   #scr-note.kb .tbar{order:-4;border-top:0;border-bottom:.5px solid var(--sep);padding-bottom:2px;min-height:44px}
   #scr-note.kb .barProg{order:-3}
+  #scr-note.kb .pageBar{order:-2}
+  .pageBar{flex:none;display:flex;gap:4px;margin:0 12px 6px;padding:3px;border-radius:10px;background:var(--group)}
+  :root:not(.dark) .pageBar{background:#eeeef3}
+  .pageBar button{flex:1;min-height:32px;border-radius:8px;font-size:14px;font-weight:600;color:var(--muted)}
+  .pageBar button.on{background:var(--raised);color:var(--accent)}
+  :root:not(.dark) .pageBar button.on{background:#fff}
+  #scr-note.thinking #writer{color:color-mix(in srgb,var(--fg) 70%,transparent)}
   #scr-note.kb #writer{padding-bottom:16px}
   .srOnly{position:absolute;height:1px;width:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
   @media (prefers-reduced-motion:reduce){.nmain,.holdBtn{transition:none}.holdBtn.on{transform:none}}
@@ -243,6 +250,7 @@
       <span class="navR"><button class="ic" id="noteMenu" aria-label="Note options"></button><button class="txt" id="doneBtn" hidden>Done</button></span>
     </header>
     <nav class="tabBar" id="tabBar" aria-label="Open notes" hidden></nav>
+    <div class="pageBar" id="pageBar" role="group" aria-label="Page"><button type="button" id="pgMain" class="on">Lyrics</button><button type="button" id="pgThink">Thinking</button></div>
     <div class="linkBar" id="linkBar" aria-label="Notes linked from this note" hidden></div>
     <aside class="notice" id="noticeBar" role="status" aria-live="polite">
       <div class="noticeCopy"><div class="noticeTitle" id="noticeMsg"></div><div class="noticeDetail" id="noticeSmall"></div></div>
@@ -312,6 +320,7 @@
         Bottom of a note: start or pause, Blind, Bar Mode. Drag Hold by its dotted handle.<br>
         Bar Mode (hourglass at the bottom of a note): write in timed chunks. When a chunk's time runs out, or you tap the lock, it's sealed until you turn Bar Mode off. An empty chunk just starts over. Pause to edit anything freely. The bar-line button puts a numbered line where your cursor is.<br>
         Add a bar line: type ;; (two semicolons) or press ⌘/Ctrl + Shift + Enter.<br>
+        Each note has two pages: Lyrics and Thinking. Switch at the top of the note, or ⌘/Ctrl + J. Bar Mode works on Lyrics only; both pages count as writing time.<br>
         Keyboard: ⌘/Ctrl + L lock the chunk · ⌘/Ctrl + Enter start · ⌘/Ctrl + Shift + P pause · ⌘/Ctrl + B blind.
       </div>
     </div>
@@ -419,11 +428,13 @@
   const firstLine=n=>(String(n.text||'').split('\n').map(x=>x.trim()).find(Boolean)||'');
   function noteTitle(n){ const l=firstLine(n); return l?(l.length>60?l.slice(0,60)+'…':l):'New Note'; }
   function notePreview(n){ const ls=String(n.text||'').split('\n').map(x=>x.trim()).filter(Boolean); return ls.slice(1).join(' ').slice(0,120)||'No additional text'; }
-  function setCur(id){ lib.cur=id||''; const n=curNote(); writer.value=n?String(n.text||''):''; textLen=writer.value.length; lastValue=writer.value; }
-  function commit(){ const n=curNote(); if(n){ n.text=writer.value; savePos(); } }
-  function savePos(){ if(curNote()) lib.pos[lib.cur]={s:writer.selectionStart||0,t:writer.scrollTop||0}; }
+  const thinking=()=>lib.page==='think';   // each note has two pages: Lyrics (text) and Thinking (think)
+  const pk=()=>lib.cur+(thinking()?'~t':'');
+  function setCur(id){ if((id||'')!==lib.cur) lib.page='main'; lib.cur=id||''; const n=curNote(); writer.value=n?String((thinking()?n.think:n.text)||''):''; textLen=writer.value.length; lastValue=writer.value; }
+  function commit(){ const n=curNote(); if(n){ if(thinking()) n.think=writer.value; else n.text=writer.value; savePos(); } }
+  function savePos(){ if(curNote()) lib.pos[pk()]={s:writer.selectionStart||0,t:writer.scrollTop||0}; }
   function restorePos(){
-    const p=lib.pos[lib.cur], n=writer.value.length, focused=document.activeElement===writer;
+    const p=lib.pos[pk()], n=writer.value.length, focused=document.activeElement===writer;
     if(!p){ if(focused) writer.setSelectionRange(n,n); writer.scrollTop=0; return; }
     if(focused){ const at=Math.min(n,Math.max(0,Number(p.s)||0)); writer.setSelectionRange(at,at); }
     writer.scrollTop=Math.max(0,Number(p.t)||0);
@@ -432,7 +443,7 @@
     try{ const d=JSON.parse(localStorage.getItem(NOTES_KEY)||'null');
       if(d&&Array.isArray(d.folders)&&Array.isArray(d.notes)&&d.folders.length) lib={folders:d.folders,notes:d.notes,cur:String(d.cur||''),
         tabs:Array.isArray(d.tabs)?d.tabs.map(String):[], pos:(d.pos&&typeof d.pos==='object')?d.pos:{},
-        screen:['folders','notes','note'].includes(d.screen)?d.screen:'note', view:String(d.view||'')}; }catch(e){}
+        screen:['folders','notes','note'].includes(d.screen)?d.screen:'note', view:String(d.view||''), page:d.page==='think'?'think':'main'}; }catch(e){}
     if(!lib.folders.length){
       const f={id:newId(),name:'Notes'}; lib.folders=[f]; lib.notes=[]; lib.tabs=[]; lib.pos={}; lib.cur=''; lib.view=f.id; lib.screen='notes';
       if(legacyText.trim()){ const n={id:newId(),folder:f.id,text:legacyText,updated:Date.now()}; lib.notes.push(n); lib.cur=n.id; lib.screen='note'; }
@@ -445,16 +456,16 @@
   function syncTabs(){
     const ids=new Set(live().map(n=>n.id));
     lib.tabs=lib.tabs.filter((t,i,a)=>ids.has(t)&&a.indexOf(t)===i);
-    for(const k of Object.keys(lib.pos)) if(!ids.has(k)) delete lib.pos[k];
+    for(const k of Object.keys(lib.pos)) if(!ids.has(k.replace(/~t$/,''))) delete lib.pos[k];
     if(lib.cur&&ids.has(lib.cur)&&!lib.tabs.includes(lib.cur)) lib.tabs.push(lib.cur);
     if(lib.cur&&!ids.has(lib.cur)) lib.cur='';
   }
   function dropIfEmpty(id){
-    const n=lib.notes.find(x=>x.id===id); if(!n||String(n.text||'').trim()) return;
+    const n=lib.notes.find(x=>x.id===id); if(!n||String(n.text||'').trim()||String(n.think||'').trim()) return;
     lib.notes=lib.notes.filter(x=>x.id!==id); lib.tabs=lib.tabs.filter(t=>t!==id); delete lib.pos[id];
     if(lib.cur===id) setCur(lib.tabs[0]||'');
   }
-  function noteEdited(){ const n=curNote(); if(!n) return; n.text=writer.value; n.updated=Date.now();
+  function noteEdited(){ const n=curNote(); if(!n) return; if(thinking()) n.think=writer.value; else n.text=writer.value; n.updated=Date.now();
     const lab=document.querySelector('.tab.on .tl'); if(lab) lab.textContent=noteTitle(n);
     clearTimeout(linkTimer); linkTimer=setTimeout(renderLinks,300); }
 
@@ -500,7 +511,7 @@
   function trashNote(id){
     const n=lib.notes.find(x=>x.id===id); if(!n) return;
     if(id===lib.cur) commit();
-    if(!String(n.text||'').trim()){ lib.notes=lib.notes.filter(x=>x.id!==id); } else n.deleted=Date.now();
+    if(!String(n.text||'').trim()&&!String(n.think||'').trim()){ lib.notes=lib.notes.filter(x=>x.id!==id); } else n.deleted=Date.now();
     lib.tabs=lib.tabs.filter(t=>t!==id); delete lib.pos[id];
     if(lib.cur===id) setCur(lib.tabs[0]||'');
     storeNow();
@@ -566,7 +577,7 @@
       group.append(noteRow(n,showFolder)); }
     return frag;
   }
-  const matches=(n,q)=>String(n.text||'').toLowerCase().includes(q);
+  const matches=(n,q)=>(String(n.text||'')+'\n'+String(n.think||'')).toLowerCase().includes(q);
   function renderFolders(){
     const body=$('foldersBody'); body.textContent=''; openRow=null;
     const q=$('qAll').value.trim().toLowerCase();
@@ -604,7 +615,15 @@
   function refreshLists(){ if(lib.screen==='folders') renderFolders(); else if(lib.screen==='notes') renderNotes(); }
 
   /* ---------- the note screen ---------- */
-  function renderNoteChrome(){ const n=curNote(); $('backLabel').textContent=n&&folderOf(n.folder)?folderOf(n.folder).name:'Notes'; renderTabs(); renderLinks(); refresh(); drawLines(); }
+  function applyPage(){ const t=thinking(); $('scr-note').classList.toggle('thinking',t); $('pgMain').classList.toggle('on',!t); $('pgThink').classList.toggle('on',t);
+    $('pgMain').setAttribute('aria-pressed',String(!t)); $('pgThink').setAttribute('aria-pressed',String(t)); writer.placeholder=t?'Think on the page…':'Write from the wish fulfilled…'; }
+  function switchPage(p){
+    if(p===lib.page||!curNote()) return; const f=document.activeElement===writer;
+    commit(); lib.page=p; const n=curNote(); writer.value=String((p==='think'?n.think:n.text)||''); textLen=writer.value.length; lastValue=writer.value;
+    if(p==='main'&&bar.on){ cleanMarks(n.id,writer.value); if(barRemain<=0||barLocks[n.id]==null){ lib.page='main'; barEnter(); } }
+    applyPage(); restorePos(); drawLines(); refresh(); storeNow(); if(f) writer.focus({preventScroll:true});
+  }
+  function renderNoteChrome(){ applyPage(); const n=curNote(); $('backLabel').textContent=n&&folderOf(n.folder)?folderOf(n.folder).name:'Notes'; renderTabs(); renderLinks(); refresh(); drawLines(); }
   function renderTabs(){
     const bar=$('tabBar'); bar.textContent=''; bar.hidden=lib.tabs.length<2; if(bar.hidden) return;
     for(const id of lib.tabs){
@@ -739,7 +758,7 @@
 
   /* ---------- Bar Mode: timed chunks that lock ---------- */
   function clampSecs(v){ v=Math.round(Number(v)); return Number.isFinite(v)?Math.min(3600,Math.max(1,v)):20; }
-  function rawLock(){ const n=curNote(); return bar.on&&n?Math.min(barLocks[n.id]||0,writer.value.length):0; }
+  function rawLock(){ const n=curNote(); return bar.on&&n&&!thinking()?Math.min(barLocks[n.id]||0,writer.value.length):0; }
   function lockLen(){ return running?rawLock():0; }   // paused: nothing is locked, edit anything
   function restoreLocked(){
     // Put the locked words back, keeping whatever is in the live chunk now.
@@ -770,7 +789,7 @@
     return {move:m=>m<=a?m:(m>=oe?m+d:null), clamp:m=>m<=a?m:(m>=oe?m+d:ne)};
   }
   function followEdit(oldV,newV){
-    const id=lib.cur; if(!id||oldV===newV) return;
+    const id=lib.cur; if(!id||oldV===newV||thinking()) return;
     const sh=shiftFor(oldV,newV);
     if(barMarks[id]){ barMarks[id]=marksOf(id).map(sh.move).filter(m=>m!=null); cleanMarks(id,newV); }
     if(barLocks[id]!=null) barLocks[id]=sh.clamp(barLocks[id]);
@@ -790,8 +809,8 @@
     barLocks[n.id]=writer.value.length;
   }
   function restartClock(){ barRemain=bar.secs*1000; barLast=0; renderBarUI(); }
-  function barEnter(){ if(!bar.on) return; const n=curNote(); if(!n) return; cleanMarks(n.id,writer.value); sealExisting(n); if(barRoundAt[n.id]==null) barRoundAt[n.id]=writer.value.length; drawLines(); restartClock(); if(document.activeElement===writer) toEnd(); queueSave(); }
-  function barActive(){ return bar.on&&running&&lib.screen==='note'&&!!curNote()&&!document.hidden&&$('settingsSheet').hidden&&$('veil').hidden; }
+  function barEnter(){ if(!bar.on||thinking()) return; const n=curNote(); if(!n) return; cleanMarks(n.id,writer.value); sealExisting(n); if(barRoundAt[n.id]==null) barRoundAt[n.id]=writer.value.length; drawLines(); restartClock(); if(document.activeElement===writer) toEnd(); queueSave(); }
+  function barActive(){ return bar.on&&!thinking()&&running&&lib.screen==='note'&&!!curNote()&&!document.hidden&&$('settingsSheet').hidden&&$('veil').hidden; }
   function barTick(now){
     if(!bar.on){ barLast=0; return; }
     if(!barActive()){ barLast=0; return; }
@@ -800,6 +819,7 @@
   }
   function lockChunk(manual){
     const n=curNote(); if(!bar.on||!n) return;
+    if(thinking()){ if(manual) toast('Bars are on the Lyrics page'); return; }
     if(!running){ if(manual) toast('Paused · tap play to keep going'); return; }
     if(composing){ lockWaiting=true; return; }  // the keyboard is mid-word: lock the moment the word is finished
     const L=rawLock();
@@ -814,7 +834,7 @@
   function drawLines(){ if(!linesRaf) linesRaf=requestAnimationFrame(()=>{ linesRaf=0; buildLines(); }); }
   function buildLines(){
     const box=$('barLines'), inn=$('barLinesIn'), mir=$('mirror');
-    const show=bar.on&&lib.screen==='note'&&!!curNote()&&marksOf(lib.cur).length>0;
+    const show=bar.on&&!thinking()&&lib.screen==='note'&&!!curNote()&&marksOf(lib.cur).length>0;
     box.hidden=!show; $('scr-note').classList.toggle('barOn',bar.on);
     if(!show){ inn.textContent=''; return; }
     const cs=getComputedStyle(writer);
@@ -835,6 +855,7 @@
   function syncLines(){ $('barLinesIn').style.transform='translateY('+(-writer.scrollTop)+'px)'; }
   function insertBarLine(){
     const n=curNote(); if(!bar.on||!n) return;
+    if(thinking()){ toast('Bars are on the Lyrics page'); return; }
     const v=writer.value; let p=writer.selectionEnd;
     if(running&&p<rawLock()) p=v.length;                       // inside a locked bar: pause first to place a line up there
     if(!v.slice(0,p).trim()){ toast('Write something above the cursor first'); return; }
@@ -901,7 +922,7 @@
   }
   function storeNow(){
     if(editSaveTimer){ clearTimeout(editSaveTimer); editSaveTimer=null; }
-    try{ const n=curNote(); if(n) n.text=writer.value;
+    try{ const n=curNote(); if(n){ if(thinking()) n.think=writer.value; else n.text=writer.value; }
       saveNotes(); localStorage.setItem(STORAGE_KEY,JSON.stringify(collect())); lastSaveAt=currentTime(); storageAvailable=true;
       $('storageInfo').textContent='Notes and progress are saved automatically on this device. Export .txt from a note for a separate backup.';
     }catch(err){ storageAvailable=false; $('storageInfo').textContent='Browser storage is unavailable or full. Copy or export your notes to protect them.'; }
@@ -974,13 +995,14 @@
       checkGoals();
     }
     refresh(); queueSave();
-    if(bar.on&&!composing&&data.endsWith(';')){ const c=writer.selectionEnd, v=writer.value;
+    if(bar.on&&!thinking()&&!composing&&data.endsWith(';')){ const c=writer.selectionEnd, v=writer.value;
       if(writer.selectionStart===c&&c>=2&&v.slice(c-2,c)===';;'){ writer.setRangeText('',c-2,c,'end'); followEdit(v,writer.value); textLen=writer.value.length; lastValue=writer.value; noteEdited(); insertBarLine(); } }
   }
   function hotkeys(e){
     if(!(e.metaKey||e.ctrlKey)||lib.screen!=='note'||!$('settingsSheet').hidden) return;
     const key=String(e.key).toLowerCase();
     if(key==='b'){ e.preventDefault(); toggleBlind(); }
+    else if(key==='j'){ e.preventDefault(); switchPage(thinking()?'main':'think'); }
     else if(key==='l'&&bar.on){ e.preventDefault(); lockChunk(true); }
     else if(key==='enter'&&e.shiftKey&&bar.on){ e.preventDefault(); insertBarLine(); }
     else if(key==='enter'){ e.preventDefault(); if(!running) paused?resumeSession():beginFreshSession(); }
@@ -1025,6 +1047,7 @@
     $('qFolder').addEventListener('input',renderNotes);
     for(const id of ['startBtn','blindBtn','lockBtn','lineBtn']) $(id).addEventListener('pointerdown',e=>e.preventDefault());
     $('lineBtn').addEventListener('click',insertBarLine);
+    for(const [id,pg] of [['pgMain','main'],['pgThink','think']]){ $(id).addEventListener('pointerdown',e=>e.preventDefault()); $(id).addEventListener('click',()=>switchPage(pg)); }
     $('barBtn').addEventListener('pointerdown',e=>e.preventDefault()); // the toolbar moves when the keyboard closes; don't let that happen mid-tap
     $('barBtn').addEventListener('click',()=>{ writer.blur(); barPanel(); });
     $('lockBtn').addEventListener('click',()=>lockChunk(true));
