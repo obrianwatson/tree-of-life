@@ -296,7 +296,7 @@
       <div class="group">
         <div class="setRow"><label for="activeGoal">Active writing goal</label><input id="activeGoal" type="text" value="01:00:00" inputmode="text"></div>
       </div>
-      <p class="hint">HH:MM:SS or total seconds. Zero turns the goal off. Active time counts while you type (it stops one second after your last character) or while you press the Hold button.</p>
+      <p class="hint">HH:MM:SS or total seconds. Zero turns the goal off. The clock runs while you type and stops 5 seconds after your last character, or while you press the Hold button. Typing starts it by itself.</p>
       <p class="setLabel">Session and note</p>
       <div class="group">
         <button class="setBtn" type="button" id="resetBtn">Reset Timers</button>
@@ -332,7 +332,7 @@
         Swipe a note left to move or delete it. Deleted notes wait in Recently Deleted.<br>
         ⋯ in a note: copy, export, open another note in a tab.<br>
         Type [[Note title]] to link to another note.<br>
-        Bottom of a note: start or pause, Blind, Bar Mode. Drag Hold by its dotted handle.<br>
+        Bottom of a note: the clock, Blind, Bar Mode. The clock runs while you type and stops 5 seconds after your last character; typing starts it again. Drag Hold by its dotted handle.<br>
         Bar Mode (hourglass at the bottom of a note): write in timed chunks. When a chunk's time runs out, or you tap the lock, it's sealed until you turn Bar Mode off. An empty chunk just starts over. Pause to edit anything freely. The bar-line button puts a numbered line where your cursor is.<br>
         Add a bar line: type ;; (two semicolons) or press ⌘/Ctrl + Shift + Enter.<br>
         Each note has two pages: Lyrics and Thinking. Switch at the top of the note, or ⌘/Ctrl + J. Bar Mode works on Lyrics only; both pages count as writing time.<br>
@@ -368,7 +368,7 @@
     lock:'<svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>',
   };
   const formIds = ['themeMode','timeDisplay','writerFont','activeGoal'];
-  const STORAGE_KEY='roundLoopMobile_v1', NOTES_KEY='roundLoopNotes_v1', CUTOFF_MS=1000, TRASH='__trash';
+  const STORAGE_KEY='roundLoopMobile_v1', NOTES_KEY='roundLoopNotes_v1', CUTOFF_MS=5000,   /* one clock: it runs while you type and stops 5 seconds after your last character */ TRASH='__trash';
   let running=false, paused=false, blindOn=false, holding=false, holdPos=null;
   let wallAccum=0, runFrom=0, previousTick=0, activeSec=0, lastTypingAt=-Infinity, sessionGoalReached=false;
   let bar={on:false,secs:20,presets:[10,20,30,60]}, barLocks={}, barRemain=0, barLast=0, shownBar=null, composing=false, lockWaiting=false, barMarks={}, linesRaf=0, linesY=[];
@@ -697,7 +697,7 @@
   let shownRun=null, shownBlind=null;
   function refresh(now=currentTime()){
     if(bar.on) renderBarUI();
-    else { $('wallT').textContent=fmtTime(wallNow(now)); $('activeT').textContent=fmtTime(activeSec); $('wallT').parentElement.firstChild.textContent='Wall '; $('wallT').parentElement.classList.remove('goal'); document.querySelector('.times .a').classList.remove('low'); renderBarUI(); }
+    else { $('wallT').textContent=fmtTime(wallNow(now)); $('activeT').textContent=fmtTime(activeSec); $('wallT').parentElement.firstChild.textContent='Wall '; $('wallT').parentElement.classList.remove('goal'); $('wallT').parentElement.hidden=true; document.querySelector('.times .a').classList.remove('low'); renderBarUI(); }
     const alive=running&&(holding||now-lastTypingAt<=CUTOFF_MS)&&!document.hidden;
     $('liveDot').classList.toggle('live',alive);
     if(shownRun!==running){ shownRun=running; $('startBtn').innerHTML=running?I.pause:I.play; $('startBtn').setAttribute('aria-label',running?'Pause timer':(paused?'Resume timer':'Start timer')); }
@@ -709,7 +709,7 @@
     if(!bar.on) return;
     const ms=Math.max(0,barRemain), sec=Math.ceil(ms/1000), low=ms<=3000;
     $('activeT').textContent=(running?'':'Paused ')+Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0');
-    const c=barCount(), w=$('wallT').parentElement;
+    const c=barCount(), w=$('wallT').parentElement; w.hidden=false;
     w.firstChild.textContent=(bar.goal>0?'Bars '+c+'/'+bar.goal:'Bars '+c)+' · Played ';
     w.classList.toggle('goal',bar.goal>0&&c>=bar.goal);
     $('wallT').textContent=fmtTime(bar.played/1000);
@@ -1173,6 +1173,8 @@
     const type=e.inputType||'', data=typeof e.data==='string'?e.data:'', oldLen=textLen;
     followEdit(lastValue,writer.value);
     textLen=writer.value.length; lastValue=writer.value; noteEdited(); if(bar.on) drawLines();
+    { const ins=/^(insertText|insertCompositionText|insertFromComposition|insertReplacementText)$/.test(type);
+      if(!running&&!bar.on&&ins&&(/[^\s]/u.test(data)||(!data&&textLen>oldLen))){ paused?resumeSession(true):beginFreshSession(true); } }   // typing starts the clock by itself
     if(running){
       const now=currentTime(); advance(now);
       const inserted=/^(insertText|insertCompositionText|insertFromComposition|insertReplacementText)$/.test(type);

@@ -121,6 +121,12 @@ async def run(br, url, phone):
     check(tag + ": both pages are saved in the one note", saved and saved["think"].startswith("what if") and saved["text"] == lyr)
     await pg.click("#pgMain"); await pg.wait_for_timeout(100)
 
+    # one clock: no separate Wall line outside Bar Mode; typing starts the clock by itself
+    check(tag + ": one clock (no Wall line outside Bar Mode)", not await pg.is_visible(".times .w"))
+    await pg.evaluate("document.getElementById('resetBtn').click()"); await pg.click(".acard button.danger"); await pg.wait_for_timeout(100)
+    await pg.click("#writer"); await pg.keyboard.press("Control+End"); await pg.keyboard.type("x"); await pg.wait_for_timeout(1300)
+    check(tag + ": typing starts the clock without pressing play", (await pg.text_content("#activeT")) != "00:00:00", await pg.text_content("#activeT"))
+
     # the earlier books are one tap away, and the old book still starts at its own address
     await pg.click("#noteMenu"); await pg.click('.acard button:has-text("Settings")'); await pg.wait_for_timeout(150)
     check(tag + ": Settings lists the earlier books", await pg.is_visible('#earlier a[href="book.html"]') and await pg.is_visible('#earlier a[href="core/"]') and await pg.is_visible('#earlier a[href="bolw/"]'))
