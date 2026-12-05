@@ -148,7 +148,7 @@
   .setRow{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:46px;padding:4px 14px}
   .setRow + .setRow{box-shadow:inset 0 .5px 0 var(--sep)}
   .setRow label{flex:none}
-  .setRow select,.setRow input[type=text]{min-width:0;max-width:60%;text-align:right;background:none;border:0;color:var(--muted);font-size:17px;outline:0}
+  .setRow select,.setRow input[type=text],.setRow input[type=password]{min-width:0;max-width:60%;text-align:right;background:none;border:0;color:var(--muted);font-size:17px;outline:0}
   .setRow input[type=range]{flex:1;min-width:0;accent-color:var(--accent)}
   .setRow output{color:var(--muted);flex:none;min-width:3.2em;text-align:right;font-variant-numeric:tabular-nums}
   .setBtn{display:block;width:100%;min-height:46px;padding:0 14px;text-align:left;color:var(--accent)}
@@ -303,6 +303,21 @@
         <button class="setBtn danger" type="button" id="clearBtn">Clear This Note</button>
       </div>
       <p class="hint" id="storageInfo">Saved on this device.</p>
+      <div id="syncSet" hidden>
+        <p class="setLabel">Sync between your devices</p>
+        <div class="group" id="syncBox">
+          <div id="syncOnRows">
+            <div class="setRow"><label for="syncTok">GitHub key</label><input type="password" id="syncTok" autocomplete="off"></div>
+            <div class="setRow"><label for="syncPass">Passphrase</label><input type="password" id="syncPass" autocomplete="off" placeholder="Your sync passphrase"></div>
+            <button class="setBtn" type="button" id="syncGo">Turn On Sync</button>
+          </div>
+          <div id="syncOffRows" hidden>
+            <button class="setBtn" type="button" id="syncNow">Sync Now</button>
+            <button class="setBtn danger" type="button" id="syncOff">Turn Off Sync on This Device</button>
+          </div>
+        </div>
+        <p class="hint" id="syncMsg"></p>
+      </div>
       <div id="earlier" hidden>
         <p class="setLabel">Earlier books</p>
         <div class="group">
@@ -361,7 +376,7 @@
   if(bar.count!=='round') bar.count='note';
   if(!(bar.played>=0)) bar.played=0;   // ms the game clock has run this session
   let barRoundAt={};   // per note: where the count was last reset to 0 (bars after it count). Kept when Bar Mode stops and starts again.
-  let textLen=0, lastValue='', editSaveTimer=null, lastSaveAt=0, storageAvailable=true, downloadsApi=null;
+  let lastEditAt=0, textLen=0, lastValue='', editSaveTimer=null, lastSaveAt=0, storageAvailable=true, downloadsApi=null;
   let lib={folders:[],notes:[],cur:'',tabs:[],pos:{},screen:'folders',view:''}, pendingTab=false, linkTimer=null, legacyText='';
 
   const currentTime=()=>Date.now();
@@ -445,7 +460,7 @@
         tabs:Array.isArray(d.tabs)?d.tabs.map(String):[], pos:(d.pos&&typeof d.pos==='object')?d.pos:{},
         screen:['folders','notes','note'].includes(d.screen)?d.screen:'note', view:String(d.view||''), page:d.page==='think'?'think':'main'}; }catch(e){}
     if(!lib.folders.length){
-      const f={id:newId(),name:'Notes'}; lib.folders=[f]; lib.notes=[]; lib.tabs=[]; lib.pos={}; lib.cur=''; lib.view=f.id; lib.screen='notes';
+      const f={id:newId(),name:'Notes'}; lib.folders=[f]; try{ SY.starter=f.id; sySave(); }catch(e){} lib.notes=[]; lib.tabs=[]; lib.pos={}; lib.cur=''; lib.view=f.id; lib.screen='notes';
       if(legacyText.trim()){ const n={id:newId(),folder:f.id,text:legacyText,updated:Date.now()}; lib.notes.push(n); lib.cur=n.id; lib.screen='note'; }
     }
     syncTabs(); setCur(curNote()?lib.cur:(lib.tabs[0]||''));
@@ -465,7 +480,7 @@
     lib.notes=lib.notes.filter(x=>x.id!==id); lib.tabs=lib.tabs.filter(t=>t!==id); delete lib.pos[id];
     if(lib.cur===id) setCur(lib.tabs[0]||'');
   }
-  function noteEdited(){ const n=curNote(); if(!n) return; if(thinking()) n.think=writer.value; else n.text=writer.value; n.updated=Date.now();
+  function noteEdited(){ lastEditAt=currentTime(); const n=curNote(); if(!n) return; if(thinking()) n.think=writer.value; else n.text=writer.value; n.updated=Date.now();
     const lab=document.querySelector('.tab.on .tl'); if(lab) lab.textContent=noteTitle(n);
     clearTimeout(linkTimer); linkTimer=setTimeout(renderLinks,300); }
 
@@ -915,6 +930,176 @@
     wrap.append(card,cc); v.append(wrap); v.hidden=false; v.onclick=e=>{ if(e.target===v) closeVeil(); };
   }
 
+  /* ---------- sync between his devices (the web app only), through GitHub, locked with the same passphrase as his other books ----------
+     Each device writes only its own sealed file lw/<deviceId>.json on the tol-data branch (AES-GCM-256, AAD "lw-state:<deviceId>"):
+     {format:"lw-state", v:1, deviceId, savedAt, folders, gone, notes:[{id,folder,text,think,updated,mod,deleted?}], erased:{id:time}}.
+     Per note the newer "mod" wins. Nothing from another device ever erases writing here: at most a note moves to Recently Deleted.
+     Settings, timers and Bar Mode stay per device. Previews and the copy inside Claude never sync. */
+  const SY_OWNER='obrianwatson', SY_REPO='tree-of-life', SY_API='https://api.github.com', SY_BRANCH='tol-data', SY_DIR='lw', SY_META='sync/meta.json', SY_ITER=600000, SY_KEY='lwSync_v1';
+  let syOff=true;   // decided in syWire(), once the page knows where it runs
+  const enc=new TextEncoder(), dec=new TextDecoder();
+  const b64=buf=>{ const b=new Uint8Array(buf); let s=''; for(let i=0;i<b.length;i+=0x8000) s+=String.fromCharCode.apply(null,b.subarray(i,i+0x8000)); return btoa(s); };
+  const unb64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+  const rnd=n=>crypto.getRandomValues(new Uint8Array(n));
+  const normPass=x=>(x||'').normalize('NFC').toLowerCase().replace(/[\s\-_.,;:]+/g,' ').trim();   // the same rule as his other books
+  let SY={on:false,deviceId:'',salt:null,mySha:null,seen:{},sigs:{},erased:{},foldersSig:'',foldersAt:0,gone:[],last:0};
+  try{ const v=JSON.parse(localStorage.getItem(SY_KEY)||'null'); if(v&&typeof v==='object') SY=Object.assign(SY,v); }catch(e){}
+  if(!SY.deviceId){ SY.deviceId=Array.from(rnd(8),x=>x.toString(16).padStart(2,'0')).join(''); }
+  const sySave=()=>{ try{ localStorage.setItem(SY_KEY,JSON.stringify(SY)); }catch(e){} };
+  let syKeyObj=null, syPhase='off', syDetail='', syBusy=false, syAgain=false, syDirty=false, syT=null, syLastPush=0;
+  function syIdb(name,fn,mode){ return new Promise((res,rej)=>{ let r; try{ r=indexedDB.open(name,1); }catch(e){ return rej(e); }
+    r.onupgradeneeded=()=>{ if(name==='lw-lock') r.result.createObjectStore('keys'); else r.transaction.abort(); };
+    r.onsuccess=()=>{ const d=r.result; try{ const q=fn(d.transaction('keys',mode||'readonly').objectStore('keys')); q.onsuccess=()=>{ res(q.result); d.close(); }; q.onerror=()=>{ rej(q.error); d.close(); }; }catch(e){ d.close(); rej(e); } };
+    r.onerror=()=>rej(r.error); }); }
+  const syKeyGet=()=>syIdb('lw-lock',s=>s.get('key')).catch(()=>null);
+  const syKeyPut=v=>syIdb('lw-lock',s=>s.put(v,'key'),'readwrite').catch(()=>{});
+  const syKeyDel=()=>syIdb('lw-lock',s=>s.delete('key'),'readwrite').catch(()=>{});
+  async function syOtherKey(){ for(const n of ['core-lock','bolw-lock','tol-vault']){ const v=await syIdb(n,s=>s.get('key')).catch(()=>null); if(v&&v.key) return v; } return null; }   // a lock already open on this device (only read)
+  async function syDerive(pass,salt,it){ const base=await crypto.subtle.importKey('raw',enc.encode(normPass(pass)),'PBKDF2',false,['deriveKey']);
+    return crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',salt:unb64(salt),iterations:it},base,{name:'AES-GCM',length:256},false,['encrypt','decrypt']); }
+  async function sySeal(k,text,aad){ const iv=rnd(12), ct=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:enc.encode(aad)},k,enc.encode(text)); return {iv:b64(iv),ct:b64(ct)}; }
+  async function syUnseal(k,box,aad){ return JSON.parse(dec.decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:unb64(box.iv),additionalData:enc.encode(aad)},k,unb64(box.ct)))); }
+  function syToken(){ const r=localStorage.getItem('tol-gh-token'); if(!r) return ''; try{ const v=JSON.parse(r); return typeof v==='string'?v:''; }catch(e){ return r; } }
+  const syRepo=p=>'/repos/'+SY_OWNER+'/'+SY_REPO+p, syQ='?ref='+SY_BRANCH;
+  async function syGh(path,o){ o=o||{}; const t=syToken(); if(!t) throw Object.assign(new Error('There\'s no GitHub key on this device yet.'),{noToken:true});
+    const h={'Accept':o.raw?'application/vnd.github.raw+json':'application/vnd.github+json','Authorization':'Bearer '+t,'X-GitHub-Api-Version':'2022-11-28'}; if(o.body) h['Content-Type']='application/json';
+    let res; try{ res=await fetch(SY_API+path,{method:o.method||'GET',body:o.body,headers:h,cache:'no-store',keepalive:!!o.keepalive}); }catch(e){ throw Object.assign(new Error('offline'),{offline:true}); }
+    if(res.status===404&&o.allow404) return null;
+    if(!res.ok){ const d=await res.json().catch(()=>null); throw Object.assign(new Error((d&&d.message)||('GitHub answered '+res.status)),{status:res.status}); }
+    try{ return await (o.raw?res.text():res.json()); }catch(e){ throw Object.assign(new Error('offline'),{offline:true}); } }
+  async function syGitSha(text){ const body=enc.encode(text), head=enc.encode('blob '+body.length+'\0'), all=new Uint8Array(head.length+body.length); all.set(head); all.set(body,head.length);
+    return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-1',all)),x=>x.toString(16).padStart(2,'0')).join(''); }
+  async function syGetListed(f){ let text; try{ text=await syGh(syRepo('/git/blobs/'+f.sha),{raw:true}); }catch(e){ if([403,404,406,415].indexOf(e.status)<0) throw e; text=await syGh(syRepo('/contents/'+f.path+syQ),{raw:true,allow404:true}); }
+    if(text==null||(await syGitSha(text))!==f.sha) return null; return text; }        // not the version the list named yet: look again next time
+  async function syPut(path,text,sha,keepalive){ const body={message:'Sync (encrypted)',content:b64(enc.encode(text)),branch:SY_BRANCH}; if(sha) body.sha=sha; const json=JSON.stringify(body);
+    return syGh(syRepo('/contents/'+path),{method:'PUT',body:json,keepalive:!!keepalive&&json.length<=60000}); }
+  const syGetMeta=async()=>{ const t=await syGh(syRepo('/contents/'+SY_META+syQ),{raw:true,allow404:true}); return t?JSON.parse(t):null; };
+  async function syEnsureBranch(){ if(await syGh(syRepo('/git/ref/heads/'+SY_BRANCH),{allow404:true})) return; const main=await syGh(syRepo('/git/ref/heads/main'));
+    try{ await syGh(syRepo('/git/refs'),{method:'POST',body:JSON.stringify({ref:'refs/heads/'+SY_BRANCH,sha:main.object.sha})}); }catch(e){ if(e.status!==422) throw e; } }
+  const noteSig=n=>JSON.stringify([String(n.folder||''),String(n.text||''),String(n.think||''),Number(n.deleted)||0]);
+  const syCanRun=()=>!syOff&&SY.on&&!!syKeyObj;
+  const syTyping=()=>document.activeElement===writer&&currentTime()-lastEditAt<4000;
+  function syStamp(){   // give every note changed here since the last push a fresh "mod"; remember notes erased here
+    const now=Date.now(), ids=new Set(); let any=false;
+    for(const n of lib.notes){ ids.add(n.id); const sg=noteSig(n); if(SY.sigs[n.id]!==sg){ n.mod=now; SY.sigs[n.id]=sg; any=true; } }
+    for(const id of Object.keys(SY.sigs)) if(!ids.has(id)){ SY.erased[id]=now; delete SY.sigs[id]; any=true; }
+    for(const id of Object.keys(SY.erased)) if(now-SY.erased[id]>90*864e5) delete SY.erased[id];
+    const fs=JSON.stringify(lib.folders);
+    if(fs!==SY.foldersSig){ let before=[]; try{ before=JSON.parse(SY.foldersSig||'[]'); }catch(e){}
+      const have=new Set(lib.folders.map(f=>f.id)); for(const f of before) if(f&&f.id&&!have.has(f.id)&&!SY.gone.includes(f.id)) SY.gone.push(f.id);
+      SY.foldersSig=fs; SY.foldersAt=now; any=true; }
+    if(any){ try{ saveNotes(); }catch(e){} sySave(); }
+    return any;
+  }
+  function syMerge(st){
+    let changed=false; const cur=lib.cur, wasHere=curNote()?(thinking()?curNote().think:curNote().text):null;
+    const gone=new Set([...SY.gone,...(Array.isArray(st.gone)?st.gone.map(String):[])]);
+    if(SY.starter&&Array.isArray(st.folders)&&st.folders.length&&!lib.notes.some(n=>n.folder===SY.starter)){
+      lib.folders=lib.folders.filter(f=>f.id!==SY.starter); SY.foldersSig=JSON.stringify(lib.folders); if(lib.view===SY.starter) lib.view=''; }   // this device's empty starter folder gives way to the folders you already have
+    SY.starter='';
+    if(Array.isArray(st.folders)){ const theirsNewer=(Number(st.foldersAt)||0)>SY.foldersAt, byId=new Map(lib.folders.map(f=>[f.id,{...f}]));
+      const remote=st.folders.filter(f=>f&&typeof f.id==='string'&&typeof f.name==='string');
+      for(const f of remote){ if(!byId.has(f.id)) byId.set(f.id,{id:f.id,name:f.name}); else if(theirsNewer) byId.get(f.id).name=f.name; }
+      const order=theirsNewer?[...remote.map(f=>f.id),...lib.folders.map(f=>f.id)]:[...lib.folders.map(f=>f.id),...remote.map(f=>f.id)];
+      const merged=[]; for(const id of order) if(!gone.has(id)&&byId.has(id)&&!merged.some(f=>f.id===id)) merged.push(byId.get(id));
+      SY.gone=[...gone];
+      if(merged.length&&JSON.stringify(merged)!==JSON.stringify(lib.folders)){ lib.folders=merged; changed=true; }
+      if(!lib.folders.length){ lib.folders=[{id:newId(),name:'Notes'}]; changed=true; }
+      if(theirsNewer){ SY.foldersAt=Number(st.foldersAt)||0; } SY.foldersSig=JSON.stringify(lib.folders); }
+    for(const r of (Array.isArray(st.notes)?st.notes:[])){
+      if(!r||typeof r.id!=='string'||typeof r.text!=='string') continue;
+      const rmod=Number(r.mod)||Number(r.updated)||0;
+      if((SY.erased[r.id]||0)>=rmod) continue;                       // erased here after their last change: it stays erased
+      const local=lib.notes.find(n=>n.id===r.id);
+      const fresh={folder:String(r.folder||''),text:r.text,think:typeof r.think==='string'?r.think:'',updated:Number(r.updated)||rmod,mod:rmod};
+      if(!local){ const n=Object.assign({id:r.id},fresh); if(Number(r.deleted)) n.deleted=Number(r.deleted); if(!n.think) delete n.think; lib.notes.push(n); SY.sigs[n.id]=noteSig(n); changed=true; continue; }
+      const lmod=Math.max(Number(local.mod)||0,Number(local.updated)||0);
+      if(rmod<=lmod) continue;
+      Object.assign(local,fresh); if(!local.think) delete local.think;
+      if(Number(r.deleted)) local.deleted=Number(r.deleted); else delete local.deleted;
+      SY.sigs[local.id]=noteSig(local); changed=true;
+    }
+    const theirErased=st.erased&&typeof st.erased==='object'?st.erased:{};
+    for(const id of Object.keys(theirErased)){ const local=lib.notes.find(n=>n.id===id); if(!local||local.deleted) continue;
+      if((Number(theirErased[id])||0)>Math.max(Number(local.mod)||0,Number(local.updated)||0)){ local.deleted=Date.now(); SY.sigs[id]=noteSig(local); changed=true; } }   // erased there: it waits in Recently Deleted here
+    if(!changed) return false;
+    for(const n of lib.notes) if(!folderOf(n.folder)) n.folder=lib.folders[0].id;
+    syncTabs(); if(lib.cur&&!curNote()) setCur(lib.tabs[0]||'');
+    const n=curNote();
+    if(n&&lib.cur===cur){ const now=String((thinking()?n.think:n.text)||''); if(now!==wasHere){ const at=writer.selectionStart; writer.value=now; textLen=now.length; lastValue=now; if(document.activeElement===writer){ const q=Math.min(at,now.length); writer.setSelectionRange(q,q); } } }
+    else if(n){ writer.value=String((thinking()?n.think:n.text)||''); textLen=writer.value.length; lastValue=writer.value; }
+    try{ saveNotes(); }catch(e){}
+    if(lib.screen==='note'&&!curNote()) show('notes'); else if(lib.screen==='note') renderNoteChrome(); else refreshLists();
+    return true;
+  }
+  async function syncNow(pushOnly,keepalive){
+    if(!syCanRun()) return; if(syBusy){ syAgain=true; return; } syBusy=true; syPhase='working'; syPaint();
+    try{
+      try{ commit(); }catch(e){}
+      if(!pushOnly&&!syTyping()){
+        const list=(await syGh(syRepo('/contents/'+SY_DIR+syQ),{allow404:true}))||[]; let got=false;
+        for(const f of list){ const m=/^([0-9a-f]{16})\.json$/.exec(f.name||''); if(!m) continue;
+          if(m[1]===SY.deviceId){ if(Date.now()-syLastPush>30000) SY.mySha=f.sha; continue; }
+          if(SY.seen[m[1]]===f.sha) continue;
+          const text=await syGetListed(f); if(text==null){ syAgain=true; continue; }
+          let st; try{ st=await syUnseal(syKeyObj,JSON.parse(text),'lw-state:'+m[1]); }catch(e){ continue; }   // a file that won't open is skipped, never a reason to stop
+          if(syTyping()){ syAgain=true; break; }
+          if(syMerge(st)) got=true; SY.seen[m[1]]=f.sha;
+        }
+        if(got) toast('Updated from your other device');
+      }
+      if(syStamp()) syDirty=true;
+      if(syDirty||!SY.mySha){
+        syDirty=false;
+        const st={format:'lw-state',v:1,deviceId:SY.deviceId,savedAt:Date.now(),folders:lib.folders,gone:SY.gone,foldersAt:SY.foldersAt,erased:SY.erased,
+          notes:lib.notes.map(n=>{ const o={id:n.id,folder:n.folder,text:String(n.text||''),updated:Number(n.updated)||0,mod:Number(n.mod)||Number(n.updated)||0}; if(n.think) o.think=String(n.think); if(n.deleted) o.deleted=Number(n.deleted); return o; })};
+        const box=await sySeal(syKeyObj,JSON.stringify(st),'lw-state:'+SY.deviceId), text=JSON.stringify({format:'tol-sealed',v:1,kind:'lw',iv:box.iv,ct:box.ct,updatedAt:st.savedAt}), path=SY_DIR+'/'+SY.deviceId+'.json';
+        let r; try{ r=await syPut(path,text,SY.mySha,keepalive); }catch(e){ if(e.status!==409&&e.status!==422){ syDirty=true; throw e; } const c=await syGh(syRepo('/contents/'+path+syQ),{allow404:true}); SY.mySha=c&&c.sha; r=await syPut(path,text,SY.mySha,keepalive); }
+        SY.mySha=r&&r.content&&r.content.sha; syLastPush=Date.now();
+      }
+      SY.last=Date.now(); syPhase='ok'; syDetail='';
+    }catch(e){ syPhase=e.offline?'offline':'trouble'; syDetail=e.offline?'':(e.status===401?'GitHub didn\'t accept the key on this device.':e.message); }
+    sySave(); syBusy=false; syPaint(); if(syAgain){ syAgain=false; setTimeout(()=>syncNow(),4000); }
+  }
+  function syChanged(){ if(!syCanRun()) return; clearTimeout(syT); syT=setTimeout(()=>syncNow(true),Math.max(5000,15000-(Date.now()-syLastPush))); }
+  async function syFinish(k,salt){ syKeyObj=k; await syKeyPut({salt,key:k}); if(SY.salt!==salt){ SY.seen={}; SY.mySha=null; } SY.on=true; SY.salt=salt; sySave(); syDirty=true; await syncNow(); }
+  async function syTurnOn(pass){
+    if(syOff) throw new Error('Sync works on the web app only.'); if(!syToken()) throw new Error('Paste your GitHub key first.');
+    await syEnsureBranch(); let meta=await syGetMeta();
+    if(!meta){ if(!pass||normPass(pass).length<8) throw new Error('Choose a passphrase of at least 8 letters (a few words is best).'); const salt=b64(rnd(16)), k=await syDerive(pass,salt,SY_ITER);
+      meta={format:'tol-vault',version:1,kdf:'PBKDF2-SHA256',iterations:SY_ITER,salt,check:await sySeal(k,JSON.stringify('tree-of-life'),'tol-check')};
+      await syPut(SY_META,JSON.stringify(meta,null,1),null); await syFinish(k,salt); return; }
+    if(!pass) throw new Error('Type your sync passphrase.');
+    const k=await syDerive(pass,meta.salt,meta.iterations||SY_ITER);
+    try{ if((await syUnseal(k,meta.check,'tol-check'))!=='tree-of-life') throw 0; }catch(e){ throw new Error('That passphrase doesn\'t match the one your books are locked with. Nothing was changed.'); }
+    await syFinish(k,meta.salt);
+  }
+  async function syUseOther(){ const o=await syOtherKey(); if(!o) return false; const meta=await syGetMeta(); if(!meta||meta.salt!==o.salt) return false;
+    try{ if((await syUnseal(o.key,meta.check,'tol-check'))!=='tree-of-life') return false; }catch(e){ return false; } await syFinish(o.key,o.salt); return true; }
+  async function syTurnOff(){ SY.on=false; syKeyObj=null; syPhase='off'; sySave(); await syKeyDel(); syPaint(); }
+  function syLabel(){ if(!SY.on) return 'Sync is off. Your notes are only on this device.'; if(!syKeyObj) return 'Sync is locked on this device. Type your passphrase to unlock it.';
+    if(syPhase==='working') return 'Syncing…'; if(syPhase==='offline') return 'Offline. It will sync when you\'re back online.'; if(syPhase==='trouble') return 'Sync trouble: '+syDetail;
+    return SY.last?'Synced '+new Date(SY.last).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})+'.':'Sync is on.'; }
+  function syPaint(){ const box=$('syncBox'); if(!box||syOff) return; $('syncSet').hidden=false;
+    $('syncMsg').textContent=syLabel(); const on=SY.on&&!!syKeyObj;
+    $('syncOnRows').hidden=on; $('syncOffRows').hidden=!on;
+    $('syncTok').placeholder=syToken()?'A GitHub key is saved here (paste only to replace it)':'Paste your GitHub key'; }
+  function syWire(){
+    syOff=!ON_SITE||/\/preview\//.test(location.pathname)||!(window.crypto&&crypto.subtle)||!window.indexedDB;
+    if(syOff) return;
+    const run=async fn=>{ const m=$('syncMsg'); m.textContent='Working…'; try{ const r=await fn(); if(r===false){ m.textContent='That lock doesn\'t fit. Type your passphrase instead.'; return; } syPaint(); }
+      catch(e){ m.textContent=e.offline?'You\'re offline. Try again when you\'re online.':e.status===401?'GitHub didn\'t accept that key. Paste a new GitHub key, then try again.':(e.message||String(e)); } };
+    $('syncGo').addEventListener('click',()=>run(async()=>{ const t=$('syncTok').value.trim(); if(t) localStorage.setItem('tol-gh-token',JSON.stringify(t)); $('syncTok').value='';
+      const p=$('syncPass').value; $('syncPass').value=''; if(!p&&await syOtherKey()){ const r=await syUseOther(); if(r) return; } await syTurnOn(p); }));
+    $('syncNow').addEventListener('click',()=>run(()=>syncNow()));
+    $('syncOff').addEventListener('click',()=>run(syTurnOff));
+    syPaint();
+    syKeyGet().then(v=>{ if(SY.on&&v&&v.key&&v.salt===SY.salt){ syKeyObj=v.key; syncNow(); } syPaint(); });
+    document.addEventListener('visibilitychange',()=>{ if(!syCanRun()) return; if(document.hidden){ clearTimeout(syT); syncNow(true,true); } else syncNow(); });
+    window.addEventListener('online',()=>{ if(syCanRun()) syncNow(); });
+    setInterval(()=>{ if(syCanRun()&&!document.hidden&&navigator.onLine!==false&&!syTyping()) syncNow(); },20000);
+  }
+
   /* ---------- saving ---------- */
   function collect(){
     const settings={}; formIds.forEach(id=>settings[id]=$(id).value);
@@ -923,7 +1108,7 @@
   function storeNow(){
     if(editSaveTimer){ clearTimeout(editSaveTimer); editSaveTimer=null; }
     try{ const n=curNote(); if(n){ if(thinking()) n.think=writer.value; else n.text=writer.value; }
-      saveNotes(); localStorage.setItem(STORAGE_KEY,JSON.stringify(collect())); lastSaveAt=currentTime(); storageAvailable=true;
+      saveNotes(); localStorage.setItem(STORAGE_KEY,JSON.stringify(collect())); lastSaveAt=currentTime(); storageAvailable=true; syChanged();
       $('storageInfo').textContent='Notes and progress are saved automatically on this device. Export .txt from a note for a separate backup.';
     }catch(err){ storageAvailable=false; $('storageInfo').textContent='Browser storage is unavailable or full. Copy or export your notes to protect them.'; }
   }
@@ -1068,6 +1253,7 @@
     window.addEventListener('pagehide',()=>{ if(running) advance(); if(lib.screen==='note') savePos(); storeNow(); });
     window.addEventListener('resize',viewport,{passive:true});
     if(window.visualViewport){ window.visualViewport.addEventListener('resize',viewport,{passive:true}); window.visualViewport.addEventListener('scroll',viewport,{passive:true}); }
+    syWire();
     if(ON_SITE){ $('earlier').hidden=false; if('serviceWorker' in navigator&&location.protocol==='https:'&&!/\/preview\//.test(location.pathname)) navigator.serviceWorker.register('sw.js').catch(()=>{}); }
     if(window.claude&&typeof window.claude.use==='function') window.claude.use('downloads').then(d=>{ if(d) downloadsApi=d; }).catch(()=>{});
   }
