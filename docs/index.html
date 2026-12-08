@@ -308,7 +308,7 @@
       <p class="setLabel">Speed</p>
       <div class="group">
         <div class="setRow"><span>Sprint max</span><output id="spMax">Not tested</output></div>
-        <div class="setRow"><label for="wpmFloor">Clock runs at</label><input id="wpmFloor" type="text" value="0" inputmode="numeric" aria-describedby="spHint"></div>
+        <div class="setRow"><label for="wpmFloor">Clock runs at</label><input id="wpmFloor" type="text" value="16" inputmode="numeric" aria-describedby="spHint"></div>
         <button class="setBtn" type="button" id="spGo">Take the Speed Test</button>
       </div>
       <p class="hint" id="spHint">Words per minute (5 characters, spaces included, make a word). The test sets this to 70% of your best one-minute sprint copying the passage; you can type your own number. The clock is laid one second at a time: a second counts only if your last 5 seconds were at or above this speed. Two seconds without a key stops it. Zero means any typing counts. Hold still counts while held.</p>
@@ -1141,7 +1141,7 @@
   /* ---------- saving ---------- */
   function collect(){
     const settings={}; formIds.forEach(id=>settings[id]=$(id).value);
-    return {version:1,text:writer.value,settings,blindOn,paused:paused||running,wall:wallNow(),active:activeSec,sessionGoalReached,holdPos,speedMax,bar,barLocks,barMarks,barRoundAt,savedAt:currentTime()};
+    return {version:1,text:writer.value,settings,blindOn,paused:paused||running,wall:wallNow(),active:activeSec,sessionGoalReached,holdPos,speedMax,floor16:true,bar,barLocks,barMarks,barRoundAt,savedAt:currentTime()};
   }
   function storeNow(){
     if(editSaveTimer){ clearTimeout(editSaveTimer); editSaveTimer=null; }
@@ -1169,6 +1169,7 @@
       if(saved.holdPos&&Number.isFinite(saved.holdPos.x)&&Number.isFinite(saved.holdPos.y)) holdPos={x:saved.holdPos.x,y:saved.holdPos.y};
       paused=Boolean(saved.paused); wallAccum=nonnegative(Number(saved.wall)); activeSec=nonnegative(Number(saved.active)); sessionGoalReached=Boolean(saved.sessionGoalReached);
       if(Number(saved.speedMax)>0) speedMax=Number(saved.speedMax);
+      if(!saved.floor16) $('wpmFloor').value='16';   // 2026-12-08, his word: the clock runs at 16 wpm or above (set once on each device)
     }catch(err){ storageAvailable=false; }
   }
   /* ---------- the speed test: one minute copying a fixed passage; the best sprint sets the floor at 70% ---------- */
