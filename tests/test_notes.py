@@ -59,7 +59,7 @@ async def run(br, url, phone):
     await pg.locator(".tab .tl").first.click(); await pg.wait_for_timeout(150)
 
     # the timers, Blind, Hold
-    await pg.click("#startBtn"); await pg.click("#writer"); await pg.keyboard.press("Control+End"); await pg.keyboard.type(" more", delay=40); await pg.wait_for_timeout(1200)
+    await pg.click("#startBtn"); await pg.click("#writer"); await pg.keyboard.press("Control+End"); await pg.keyboard.type(" more words flowing now", delay=30); await pg.wait_for_timeout(1200)
     check(tag + ": typing counts as active time", await pg.inner_text("#activeT") != "00:00:00")
     await pg.click("#blindBtn"); check(tag + ": Blind hides the words", await pg.evaluate("writer.classList.contains('blind')")); await pg.click("#blindBtn")
     check(tag + ": there is no No Backspace", await pg.locator("#noDelBtn").count() == 0)
@@ -124,9 +124,10 @@ async def run(br, url, phone):
     # one clock: no separate Wall line outside Bar Mode; typing starts the clock by itself
     check(tag + ": one clock (no Wall line outside Bar Mode)", not await pg.is_visible(".times .w"))
     await pg.evaluate("document.getElementById('resetBtn').click()"); await pg.click(".acard button.danger"); await pg.wait_for_timeout(100)
-    await pg.click("#writer"); await pg.keyboard.press("Control+End"); await pg.keyboard.type("x"); await pg.wait_for_timeout(1300)
+    await pg.click("#writer"); await pg.keyboard.press("Control+End"); await pg.keyboard.type(" living water"); await pg.wait_for_timeout(1300)
     check(tag + ": typing starts the clock without pressing play", (await pg.text_content("#activeT")) != "00:00:00", await pg.text_content("#activeT"))
 
+    check(tag + ": the clock runs at 16 wpm by default", await pg.input_value("#wpmFloor") == "16", await pg.input_value("#wpmFloor"))
     # the clock is laid brick by brick: a second counts only if the last 5 s were at or above the speed floor
     await pg.evaluate("const f=document.getElementById('wpmFloor'); f.value='60'; f.dispatchEvent(new Event('input'))")
     await pg.evaluate("document.getElementById('resetBtn').click()"); await pg.click(".acard button.danger"); await pg.wait_for_timeout(100)
