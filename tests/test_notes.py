@@ -127,6 +127,32 @@ async def run(br, url, phone):
     await pg.click("#writer"); await pg.keyboard.press("Control+End"); await pg.keyboard.type("x"); await pg.wait_for_timeout(1300)
     check(tag + ": typing starts the clock without pressing play", (await pg.text_content("#activeT")) != "00:00:00", await pg.text_content("#activeT"))
 
+    # the clock is laid brick by brick: a second counts only if the last 5 s were at or above the speed floor
+    await pg.evaluate("const f=document.getElementById('wpmFloor'); f.value='60'; f.dispatchEvent(new Event('input'))")
+    await pg.evaluate("document.getElementById('resetBtn').click()"); await pg.click(".acard button.danger"); await pg.wait_for_timeout(100)
+    await pg.click("#writer"); await pg.keyboard.press("Control+End"); await pg.keyboard.type(" slowly", delay=650); await pg.wait_for_timeout(300)
+    check(tag + ": typing below the speed floor lays no seconds", await pg.text_content("#activeT") == "00:00:00", await pg.text_content("#activeT"))
+    await pg.keyboard.type(" and now the words pour out of me like living water flowing " * 5, delay=18); await pg.wait_for_timeout(300)
+    t1 = await pg.text_content("#activeT")
+    check(tag + ": typing at or above the floor lays seconds", t1 >= "00:00:02", t1)
+    await pg.wait_for_timeout(2600); a1 = await pg.text_content("#activeT"); await pg.wait_for_timeout(2000)
+    check(tag + ": two seconds without a key stops the clock", await pg.text_content("#activeT") == a1, a1)
+
+    # the speed test: a fixed passage, the best sprint sets the floor at 70%
+    await pg.evaluate("window.LW_SPEED_TEST_SECS=3")
+    await pg.click("#noteMenu"); await pg.click('.acard button:has-text("Settings")'); await pg.wait_for_timeout(150)
+    check(tag + ": Settings shows the speed floor", await pg.is_visible("#wpmFloor") and await pg.inner_text("#spMax") == "Not tested")
+    await pg.click("#spGo"); await pg.wait_for_timeout(150)
+    check(tag + ": the speed test shows Psalm 91", "secret place of the most High" in await pg.inner_text("#spText"))
+    await pg.click("#spIn"); await pg.keyboard.type("He that dwelleth in the secret place of the most High shall abide", delay=15); await pg.wait_for_timeout(3600)
+    res = await pg.inner_text("#spRes"); mx = await pg.evaluate("JSON.parse(localStorage.getItem('roundLoopMobile_v1')).speedMax")
+    floor = await pg.input_value("#wpmFloor")
+    check(tag + ": the test ends and keeps the sprint max", "wpm" in res and mx and mx > 0, res)
+    check(tag + ": the floor becomes 70% of the max", floor == str(round(mx * 0.7)), (floor, mx))
+    await pg.click("#spAgain"); await pg.click("#spIn"); await pg.keyboard.type("He that", delay=200); await pg.wait_for_timeout(3600)
+    check(tag + ": a slower run keeps the best max", await pg.evaluate("JSON.parse(localStorage.getItem('roundLoopMobile_v1')).speedMax") == mx and await pg.input_value("#wpmFloor") == floor)
+    await pg.click("#spClose"); await pg.click("#settingsDone"); await pg.wait_for_timeout(100)
+
     # the earlier books are one tap away, and the old book still starts at its own address
     await pg.click("#noteMenu"); await pg.click('.acard button:has-text("Settings")'); await pg.wait_for_timeout(150)
     check(tag + ": Settings lists the earlier books", await pg.is_visible('#earlier a[href="book.html"]') and await pg.is_visible('#earlier a[href="core/"]') and await pg.is_visible('#earlier a[href="bolw/"]'))
