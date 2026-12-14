@@ -217,6 +217,22 @@
   :root:not(.dark) .pageBar button.on{background:#fff}
   #scr-note.thinking #writer{color:color-mix(in srgb,var(--fg) 70%,transparent)}
   #scr-note.kb #writer{padding-bottom:16px}
+  /* Reference page: the pasted text, locked, with marks on its lines */
+  #refView{position:absolute;inset:0;overflow:auto;-webkit-overflow-scrolling:touch;background:var(--page);padding:4px 0 70px;font-size:var(--writer-font);line-height:1.45}
+  #scr-note.refOn #writer,#scr-note.refOn #barLines{visibility:hidden}
+  .refHead{display:flex;align-items:center;gap:10px;padding:2px 18px 8px;font-size:13px;color:var(--muted)}
+  .refHead span{flex:1;line-height:1.3}
+  .refHead button{flex:none;min-height:32px;padding:0 12px;border-radius:8px;background:var(--group);color:var(--accent);font-size:14px;font-weight:600}
+  .refLn{position:relative;padding:1px 18px;white-space:pre-wrap;overflow-wrap:break-word;cursor:pointer;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}
+  .refLn.blank{cursor:default;min-height:1.45em}
+  .refLn.mDone{background:color-mix(in srgb,#30d158 22%,transparent)}
+  .refLn.mBack{background:color-mix(in srgb,#ffb340 26%,transparent)}
+  .refLn.here::before{content:'';position:absolute;left:5px;top:3px;bottom:3px;width:4px;border-radius:2px;background:var(--accent)}
+  .refHereTag{display:inline-block;margin-left:8px;padding:0 6px;border-radius:6px;background:var(--accent);color:var(--accentText);font-size:12px;font-weight:600;line-height:1.6;vertical-align:middle}
+  #refView.editing{overflow:hidden;padding-bottom:0;display:flex;flex-direction:column}
+  #refEdit{flex:1;min-height:0;display:block;width:100%;padding:4px 18px 40px;border:0;background:var(--page);color:var(--fg);font-size:var(--writer-font);line-height:1.45;resize:none;outline:0;caret-color:var(--accent)}
+  .refEmpty{padding:24px 18px;color:var(--muted);font-size:16px;line-height:1.45}
+  .refEmpty button{display:block;margin-top:14px;min-height:46px;width:100%;border-radius:12px;background:var(--accent);color:var(--accentText);font-size:17px;font-weight:600}
   .spText{font-size:17px;line-height:1.5;color:var(--muted);background:var(--group);border-radius:12px;padding:12px 14px;margin:0 0 10px;max-height:34vh;overflow:auto}
   .spText b{color:var(--fg);font-weight:400}
   .spText u{color:var(--red);text-decoration:none}
@@ -258,7 +274,7 @@
       <span class="navR"><button class="ic" id="noteMenu" aria-label="Note options"></button><button class="txt" id="doneBtn" hidden>Done</button></span>
     </header>
     <nav class="tabBar" id="tabBar" aria-label="Open notes" hidden></nav>
-    <div class="pageBar" id="pageBar" role="group" aria-label="Page"><button type="button" id="pgMain" class="on">Lyrics</button><button type="button" id="pgThink">Thinking</button></div>
+    <div class="pageBar" id="pageBar" role="group" aria-label="Page"><button type="button" id="pgMain" class="on">Lyrics</button><button type="button" id="pgThink">Thinking</button><button type="button" id="pgRef">Reference</button></div>
     <div class="linkBar" id="linkBar" aria-label="Notes linked from this note" hidden></div>
     <aside class="notice" id="noticeBar" role="status" aria-live="polite">
       <div class="noticeCopy"><div class="noticeTitle" id="noticeMsg"></div><div class="noticeDetail" id="noticeSmall"></div></div>
@@ -269,6 +285,7 @@
       <textarea id="writer" placeholder="Write from the wish fulfilled…" spellcheck="false" autocorrect="off" autocapitalize="sentences" autocomplete="off"></textarea>
       <div class="barLines" id="barLines" aria-hidden="true" hidden><div class="barLinesIn" id="barLinesIn"></div></div>
       <div id="mirror" aria-hidden="true"></div>
+      <div id="refView" aria-label="Reference" hidden></div>
     </main>
     <div class="barProg" id="barProg" hidden><i id="barFill"></i></div>
     <footer class="tbar">
@@ -474,7 +491,7 @@
   function notePreview(n){ const ls=String(n.text||'').split('\n').map(x=>x.trim()).filter(Boolean); return ls.slice(1).join(' ').slice(0,120)||'No additional text'; }
   const thinking=()=>lib.page==='think';   // each note has two pages: Lyrics (text) and Thinking (think)
   const pk=()=>lib.cur+(thinking()?'~t':'');
-  function setCur(id){ if((id||'')!==lib.cur) lib.page='main'; lib.cur=id||''; const n=curNote(); writer.value=n?String((thinking()?n.think:n.text)||''):''; textLen=writer.value.length; lastValue=writer.value; }
+  function setCur(id){ if((id||'')!==lib.cur){ lib.page='main'; lib.refOn=false; refEditing=false; } lib.cur=id||''; const n=curNote(); writer.value=n?String((thinking()?n.think:n.text)||''):''; textLen=writer.value.length; lastValue=writer.value; }
   function commit(){ const n=curNote(); if(n){ if(thinking()) n.think=writer.value; else n.text=writer.value; savePos(); } }
   function savePos(){ if(curNote()) lib.pos[pk()]={s:writer.selectionStart||0,t:writer.scrollTop||0}; }
   function restorePos(){
@@ -487,7 +504,7 @@
     try{ const d=JSON.parse(localStorage.getItem(NOTES_KEY)||'null');
       if(d&&Array.isArray(d.folders)&&Array.isArray(d.notes)&&d.folders.length) lib={folders:d.folders,notes:d.notes,cur:String(d.cur||''),
         tabs:Array.isArray(d.tabs)?d.tabs.map(String):[], pos:(d.pos&&typeof d.pos==='object')?d.pos:{},
-        screen:['folders','notes','note'].includes(d.screen)?d.screen:'note', view:String(d.view||''), page:d.page==='think'?'think':'main'}; }catch(e){}
+        screen:['folders','notes','note'].includes(d.screen)?d.screen:'note', view:String(d.view||''), page:d.page==='think'?'think':'main', refOn:d.refOn===true}; }catch(e){}
     if(!lib.folders.length){
       const f={id:newId(),name:'Notes'}; lib.folders=[f]; try{ SY.starter=f.id; sySave(); }catch(e){} lib.notes=[]; lib.tabs=[]; lib.pos={}; lib.cur=''; lib.view=f.id; lib.screen='notes';
       if(legacyText.trim()){ const n={id:newId(),folder:f.id,text:legacyText,updated:Date.now()}; lib.notes.push(n); lib.cur=n.id; lib.screen='note'; }
@@ -505,7 +522,7 @@
     if(lib.cur&&!ids.has(lib.cur)) lib.cur='';
   }
   function dropIfEmpty(id){
-    const n=lib.notes.find(x=>x.id===id); if(!n||String(n.text||'').trim()||String(n.think||'').trim()) return;
+    const n=lib.notes.find(x=>x.id===id); if(!n||String(n.text||'').trim()||String(n.think||'').trim()||String(n.ref||'').trim()) return;
     lib.notes=lib.notes.filter(x=>x.id!==id); lib.tabs=lib.tabs.filter(t=>t!==id); delete lib.pos[id];
     if(lib.cur===id) setCur(lib.tabs[0]||'');
   }
@@ -555,7 +572,7 @@
   function trashNote(id){
     const n=lib.notes.find(x=>x.id===id); if(!n) return;
     if(id===lib.cur) commit();
-    if(!String(n.text||'').trim()&&!String(n.think||'').trim()){ lib.notes=lib.notes.filter(x=>x.id!==id); } else n.deleted=Date.now();
+    if(!String(n.text||'').trim()&&!String(n.think||'').trim()&&!String(n.ref||'').trim()){ lib.notes=lib.notes.filter(x=>x.id!==id); } else n.deleted=Date.now();
     lib.tabs=lib.tabs.filter(t=>t!==id); delete lib.pos[id];
     if(lib.cur===id) setCur(lib.tabs[0]||'');
     storeNow();
@@ -659,14 +676,58 @@
   function refreshLists(){ if(lib.screen==='folders') renderFolders(); else if(lib.screen==='notes') renderNotes(); }
 
   /* ---------- the note screen ---------- */
-  function applyPage(){ const t=thinking(); $('scr-note').classList.toggle('thinking',t); $('pgMain').classList.toggle('on',!t); $('pgThink').classList.toggle('on',t);
-    $('pgMain').setAttribute('aria-pressed',String(!t)); $('pgThink').setAttribute('aria-pressed',String(t)); writer.placeholder=t?'Think on the page…':'Write from the wish fulfilled…'; }
+  function applyPage(){ const t=thinking(), r=!!lib.refOn&&!!curNote(); $('scr-note').classList.toggle('thinking',t); $('scr-note').classList.toggle('refOn',r);
+    $('pgMain').classList.toggle('on',!t&&!r); $('pgThink').classList.toggle('on',t&&!r); $('pgRef').classList.toggle('on',r);
+    $('pgMain').setAttribute('aria-pressed',String(!t&&!r)); $('pgThink').setAttribute('aria-pressed',String(t&&!r)); $('pgRef').setAttribute('aria-pressed',String(r));
+    writer.placeholder=t?'Think on the page…':'Write from the wish fulfilled…'; $('refView').hidden=!r; if(r) renderRef(); else refEditing=false; }
   function switchPage(p){
+    if(p==='ref'){ openRef(); return; }
+    if(lib.refOn){ closeRef(); if(p===lib.page){ applyPage(); storeNow(); return; } }
     if(p===lib.page||!curNote()) return; const f=document.activeElement===writer;
     commit(); lib.page=p; const n=curNote(); writer.value=String((p==='think'?n.think:n.text)||''); textLen=writer.value.length; lastValue=writer.value;
     if(p==='main'&&bar.on){ cleanMarks(n.id,writer.value); if(barRemain<=0||barLocks[n.id]==null){ lib.page='main'; barEnter(); } }
     applyPage(); restorePos(); drawLines(); refresh(); storeNow(); if(f) writer.focus({preventScroll:true});
   }
+  /* ---------- the Reference page: pasted text, locked; tap a line to mark it ---------- */
+  let refEditing=false, refSnap=null;   // refSnap: the text and marks as they were when Edit began
+  const refLines=n=>String(n.ref||'').split('\n');
+  function refMarks(n){ const m=n.refMarks&&typeof n.refMarks==='object'?n.refMarks:{}; return {lines:m.lines&&typeof m.lines==='object'?m.lines:{}, here:Number.isInteger(m.here)?m.here:-1}; }
+  function openRef(){ const n=curNote(); if(!n||lib.refOn) return; commit(); if(document.activeElement===writer) writer.blur(); lib.refOn=true; refEditing=false; applyPage(); refresh(); storeNow(); refToHere(); }
+  function closeRef(){ if(refEditing) refSaveEdit(); lib.refOn=false; refEditing=false; }
+  function refToHere(){ const v=$('refView'), h=v.querySelector('.refLn.here'); if(h) v.scrollTop=Math.max(0,h.offsetTop-v.clientHeight/3); else v.scrollTop=0; }
+  function renderRef(){
+    const n=curNote(), v=$('refView'); if(!n) return; v.textContent='';
+    if(refEditing&&$('refEdit')) return;   // never rebuild the box while you're editing in it
+    if(refEditing){
+      if(!refSnap) refSnap={ref:String(n.ref||''),m:refMarks(n)};
+      const ta=document.createElement('textarea'); ta.id='refEdit'; ta.value=String(n.ref||''); ta.placeholder='Paste the reference text here…'; ta.spellcheck=false; ta.setAttribute('autocorrect','off'); ta.setAttribute('autocomplete','off');
+      ta.setAttribute('aria-label','Reference text'); ta.addEventListener('input',()=>{ n.ref=ta.value; n.updated=Date.now(); queueSave(); });
+      const head=el('div','refHead'), done=el('button','','Lock'); done.type='button'; done.id='refLock';
+      done.addEventListener('pointerdown',e=>e.preventDefault()); done.addEventListener('click',()=>{ refSaveEdit(); refEditing=false; renderRef(); storeNow(); });
+      head.append(el('span','','Paste or change the text, then Lock it.'),done); v.classList.add('editing'); v.append(head,ta); return; }
+    v.classList.remove('editing');
+    if(!String(n.ref||'').trim()){
+      const e=el('div','refEmpty','Paste the text you\'re working from. It stays locked here while you rewrite on Lyrics, and you can tap its lines to mark your place.'), b=el('button','','Paste Text');
+      b.type='button'; b.addEventListener('click',()=>{ refEditing=true; renderRef(); const ta=$('refEdit'); if(ta) ta.focus(); }); e.append(b); v.append(e); return; }
+    const m=refMarks(n), head=el('div','refHead'), hint=el('span','','Tap a line: done → come back → clear'), eb=el('button','','Edit'); eb.type='button';
+    eb.addEventListener('click',()=>{ refEditing=true; renderRef(); const ta=$('refEdit'); if(ta){ ta.focus(); ta.setSelectionRange(0,0); ta.scrollTop=0; } });
+    head.append(hint,eb); v.append(head);
+    refLines(n).forEach((t,i)=>{ const d=el('div','refLn'); d.textContent=t||' ';
+      if(!t.trim()) d.classList.add('blank'); else { const k=m.lines[i]; if(k==='done'||k==='back') d.classList.add(k==='done'?'mDone':'mBack'); if(m.here===i){ d.classList.add('here'); const tag=el('span','refHereTag','here'); d.append(tag); }
+        d.dataset.i=String(i); d.addEventListener('click',()=>refTap(i)); }
+      v.append(d); });
+  }
+  function refTap(i){ const n=curNote(); if(!n) return; const m=refMarks(n), lines={...m.lines}, k=lines[i];
+    if(!k) lines[i]='done'; else if(k==='done') lines[i]='back'; else delete lines[i];
+    let here=m.here; if(lines[i]) here=i; else if(here===i){ const ks=Object.keys(lines).map(Number); here=ks.length?Math.max(...ks):-1; }
+    n.refMarks={lines,here}; n.updated=Date.now(); const top=$('refView').scrollTop; renderRef(); $('refView').scrollTop=top; queueSave(); }
+  function refSaveEdit(){ const n=curNote(), ta=$('refEdit'), snap=refSnap; refSnap=null; if(!n||!ta) return; const nv=ta.value; n.ref=nv;
+    if(!snap||nv===snap.ref){ queueSave(); return; }
+    // keep each mark on the same words if they're still there
+    const old=snap.ref.split('\n'), neu=nv.split('\n'), m=snap.m, used=new Set(), lines={}; let here=-1;
+    const find=(t,at)=>{ for(let d=0;d<Math.max(neu.length,at+1)+1;d++){ for(const j of [at+d,at-d]) if(j>=0&&j<neu.length&&!used.has(j)&&neu[j]===t) return j; } return -1; };
+    for(const i of Object.keys(m.lines).map(Number).sort((a,b)=>a-b)){ const t=old[i]; if(t==null||!t.trim()) continue; const j=find(t,i); if(j<0) continue; used.add(j); lines[j]=m.lines[i]; if(m.here===i) here=j; }
+    n.ref=nv; n.refMarks={lines,here}; n.updated=Date.now(); queueSave(); }
   function renderNoteChrome(){ applyPage(); const n=curNote(); $('backLabel').textContent=n&&folderOf(n.folder)?folderOf(n.folder).name:'Notes'; renderTabs(); renderLinks(); refresh(); drawLines(); }
   function renderTabs(){
     const bar=$('tabBar'); bar.textContent=''; bar.hidden=lib.tabs.length<2; if(bar.hidden) return;
@@ -863,7 +924,7 @@
   }
   function restartClock(){ barRemain=bar.secs*1000; barLast=0; renderBarUI(); }
   function barEnter(){ if(!bar.on||thinking()) return; const n=curNote(); if(!n) return; cleanMarks(n.id,writer.value); sealExisting(n); if(barRoundAt[n.id]==null) barRoundAt[n.id]=writer.value.length; drawLines(); restartClock(); if(document.activeElement===writer) toEnd(); queueSave(); }
-  function barActive(){ return bar.on&&!thinking()&&running&&lib.screen==='note'&&!!curNote()&&!document.hidden&&$('settingsSheet').hidden&&$('veil').hidden; }
+  function barActive(){ return bar.on&&!thinking()&&!lib.refOn&&running&&lib.screen==='note'&&!!curNote()&&!document.hidden&&$('settingsSheet').hidden&&$('veil').hidden; }
   function barTick(now){
     if(!bar.on){ barLast=0; return; }
     if(!barActive()){ barLast=0; return; }
@@ -1014,7 +1075,7 @@
   const syGetMeta=async()=>{ const t=await syGh(syRepo('/contents/'+SY_META+syQ),{raw:true,allow404:true}); return t?JSON.parse(t):null; };
   async function syEnsureBranch(){ if(await syGh(syRepo('/git/ref/heads/'+SY_BRANCH),{allow404:true})) return; const main=await syGh(syRepo('/git/ref/heads/main'));
     try{ await syGh(syRepo('/git/refs'),{method:'POST',body:JSON.stringify({ref:'refs/heads/'+SY_BRANCH,sha:main.object.sha})}); }catch(e){ if(e.status!==422) throw e; } }
-  const noteSig=n=>JSON.stringify([String(n.folder||''),String(n.text||''),String(n.think||''),Number(n.deleted)||0]);
+  const noteSig=n=>JSON.stringify([String(n.folder||''),String(n.text||''),String(n.think||''),Number(n.deleted)||0,String(n.ref||''),n.refMarks||null]);
   const syCanRun=()=>!syOff&&SY.on&&!!syKeyObj;
   const syTyping=()=>document.activeElement===writer&&currentTime()-lastEditAt<4000;
   function syStamp(){   // give every note changed here since the last push a fresh "mod"; remember notes erased here
@@ -1050,6 +1111,7 @@
       if((SY.erased[r.id]||0)>=rmod) continue;                       // erased here after their last change: it stays erased
       const local=lib.notes.find(n=>n.id===r.id);
       const fresh={folder:String(r.folder||''),text:r.text,think:typeof r.think==='string'?r.think:'',updated:Number(r.updated)||rmod,mod:rmod};
+      if(typeof r.ref==='string') fresh.ref=r.ref; if(r.refMarks&&typeof r.refMarks==='object') fresh.refMarks=r.refMarks;   // the Reference page (only when the other device sent one)
       if(!local){ const n=Object.assign({id:r.id},fresh); if(Number(r.deleted)) n.deleted=Number(r.deleted); if(!n.think) delete n.think; lib.notes.push(n); SY.sigs[n.id]=noteSig(n); changed=true; continue; }
       const lmod=Math.max(Number(local.mod)||0,Number(local.updated)||0);
       if(rmod<=lmod) continue;
@@ -1090,7 +1152,7 @@
       if(syDirty||!SY.mySha){
         syDirty=false;
         const st={format:'lw-state',v:1,deviceId:SY.deviceId,savedAt:Date.now(),folders:lib.folders,gone:SY.gone,foldersAt:SY.foldersAt,erased:SY.erased,
-          notes:lib.notes.map(n=>{ const o={id:n.id,folder:n.folder,text:String(n.text||''),updated:Number(n.updated)||0,mod:Number(n.mod)||Number(n.updated)||0}; if(n.think) o.think=String(n.think); if(n.deleted) o.deleted=Number(n.deleted); return o; })};
+          notes:lib.notes.map(n=>{ const o={id:n.id,folder:n.folder,text:String(n.text||''),updated:Number(n.updated)||0,mod:Number(n.mod)||Number(n.updated)||0}; if(n.think) o.think=String(n.think); if(typeof n.ref==='string') o.ref=n.ref; if(n.refMarks) o.refMarks=n.refMarks; if(n.deleted) o.deleted=Number(n.deleted); return o; })};
         const box=await sySeal(syKeyObj,JSON.stringify(st),'lw-state:'+SY.deviceId), text=JSON.stringify({format:'tol-sealed',v:1,kind:'lw',iv:box.iv,ct:box.ct,updatedAt:st.savedAt}), path=SY_DIR+'/'+SY.deviceId+'.json';
         let r; try{ r=await syPut(path,text,SY.mySha,keepalive); }catch(e){ if(e.status!==409&&e.status!==422){ syDirty=true; throw e; } const c=await syGh(syRepo('/contents/'+path+syQ),{allow404:true}); SY.mySha=c&&c.sha; r=await syPut(path,text,SY.mySha,keepalive); }
         SY.mySha=r&&r.content&&r.content.sha; syLastPush=Date.now();
@@ -1210,15 +1272,16 @@
   function closeSettings(){ $('settingsSheet').hidden=true; applyAppearance(); storeNow(); }
   const ON_SITE=/\/tree-of-life\//.test(location.pathname)||/^(localhost|127\.0\.0\.1)$/.test(location.hostname);  // published on the project's own site, not inside Claude
   async function exportText(){
-    if(!downloadsApi&&ON_SITE){ const url=URL.createObjectURL(new Blob([writer.value],{type:'text/plain;charset=utf-8'})), a=document.createElement('a');
+    if(!downloadsApi&&ON_SITE){ const url=URL.createObjectURL(new Blob([pageText()],{type:'text/plain;charset=utf-8'})), a=document.createElement('a');
       a.href=url; a.download='Living-Waters-'+new Date().toISOString().slice(0,10)+'.txt'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(url),10000); return; }
     if(!downloadsApi) return;
-    try{ await downloadsApi.save({filename:'Living-Waters-'+new Date().toISOString().slice(0,10)+'.txt',data:writer.value}); }catch(e){ toast('Not saved'); }
+    try{ await downloadsApi.save({filename:'Living-Waters-'+new Date().toISOString().slice(0,10)+'.txt',data:pageText()}); }catch(e){ toast('Not saved'); }
   }
+  const pageText=()=>{ const n=curNote(); return lib.refOn&&n?String(n.ref||''):writer.value; };
   async function copyText(){
     try{
-      if(navigator.clipboard&&window.isSecureContext) await navigator.clipboard.writeText(writer.value);
-      else { const tmp=document.createElement('textarea'); tmp.value=writer.value; tmp.setAttribute('readonly',''); tmp.style.position='fixed'; tmp.style.opacity='0';
+      if(navigator.clipboard&&window.isSecureContext) await navigator.clipboard.writeText(pageText());
+      else { const tmp=document.createElement('textarea'); tmp.value=pageText(); tmp.setAttribute('readonly',''); tmp.style.position='fixed'; tmp.style.opacity='0';
         document.body.appendChild(tmp); tmp.select(); const ok=document.execCommand('copy'); tmp.remove(); if(!ok) throw Error('blocked'); }
       toast('Copied');
     }catch(e){ toast('Copying is blocked here'); }
@@ -1309,7 +1372,7 @@
     $('qFolder').addEventListener('input',renderNotes);
     for(const id of ['startBtn','blindBtn','lockBtn','lineBtn']) $(id).addEventListener('pointerdown',e=>e.preventDefault());
     $('lineBtn').addEventListener('click',insertBarLine);
-    for(const [id,pg] of [['pgMain','main'],['pgThink','think']]){ $(id).addEventListener('pointerdown',e=>e.preventDefault()); $(id).addEventListener('click',()=>switchPage(pg)); }
+    for(const [id,pg] of [['pgMain','main'],['pgThink','think'],['pgRef','ref']]){ $(id).addEventListener('pointerdown',e=>e.preventDefault()); $(id).addEventListener('click',()=>switchPage(pg)); }
     $('barBtn').addEventListener('pointerdown',e=>e.preventDefault()); // the toolbar moves when the keyboard closes; don't let that happen mid-tap
     $('barBtn').addEventListener('click',()=>{ writer.blur(); barPanel(); });
     $('lockBtn').addEventListener('click',()=>lockChunk(true));

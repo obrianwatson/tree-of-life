@@ -58,6 +58,8 @@ async def main():
         a_ctx, A = await device(br, url, gh)
         await A.click("#composeB"); await A.keyboard.type("Lila song\nthe fan hums slow")
         await A.click("#pgThink"); await A.keyboard.type("keep it slow"); await A.click("#pgMain")
+        await A.click("#pgRef"); await A.click(".refEmpty button"); await A.fill("#refEdit", "draft line A\ndraft line B"); await A.click("#refLock")
+        await A.locator(".refLn").nth(1).click(); await A.click("#pgMain")
         await A.click("#backNotes"); await A.wait_for_timeout(300)
         msg = await turn_on(A)
         C.ok(msg.startswith("Synced"), "the first device turns on sync with a new passphrase (%s)" % msg)
@@ -70,6 +72,7 @@ async def main():
         await B.wait_for_timeout(300)
         nb = notes(await B.evaluate("localStorage.getItem('roundLoopNotes_v1')"))
         C.ok(any(n["text"].startswith("Lila song") and n.get("think") == "keep it slow" for n in nb), "both pages of the note arrived on the second device")
+        C.ok(any(n.get("ref") == "draft line A\ndraft line B" and n.get("refMarks", {}).get("here") == 1 for n in nb), "the Reference page and its marks arrived too")
 
         # an edit on B comes back to A
         await open_note(B, "Lila song"); await B.click("#writer"); await B.keyboard.press("Control+End"); await B.keyboard.type("\nher breath beside me")
